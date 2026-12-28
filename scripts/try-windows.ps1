@@ -152,8 +152,12 @@ Start-Sleep 2
 $startup = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 if ($env:GITHUB_ACTIONS) { Remove-Item $startup -Recurse -ErrorAction SilentlyContinue }
 $env:DAYSLEFT_DIR = Join-Path $env:TEMP "daysleft-first"
+$began = Get-Date
 Start-Process $exe
-Start-Sleep 12
+$log = Join-Path $env:DAYSLEFT_DIR "log.txt"
+$drawn = Wait-For 60 { (Test-Path $log) -and (Select-String "widget: small" $log -Quiet) }
+"drawn: $drawn, after $([int]((Get-Date) - $began).TotalSeconds) s"
+Start-Sleep 2
 Save-Screen "1-first-start" | Out-Null
 $widget = Get-Widget
 "widget: $widget, free part of the screen: $area"

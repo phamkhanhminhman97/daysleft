@@ -179,6 +179,11 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
         .always_on_bottom(true)
         // On screen from the start and see-through. Showing it later would take the focus from others.
         .focused(false);
+    // The page can take ten seconds to come up the first time. Until then the window is see-through but
+    // still catches clicks, so it waits in its own place.
+    if let Some((home, screen)) = home(app) {
+        builder = builder.position(home.x as f64 / screen.scale, home.y as f64 / screen.scale);
+    }
     // What belongs to the desktop stays when Windows+D clears everything else away.
     // SAFETY: only looks for a window by the name of its class.
     if let Ok(desktop) = unsafe { FindWindowW(w!("Progman"), None) } {
