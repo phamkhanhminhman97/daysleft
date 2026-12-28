@@ -1,18 +1,23 @@
-# Installs the app and tries it on a real Windows desktop: the panel, its glass, typing Vietnamese,
-# and a reminder that arrives with the app closed and is then clicked. Goes through all of it before
-# it fails, so that one run shows everything. Leaves pictures and the app's logs in shots/.
+# Installs the app and tries it on a real Windows desktop: the widget and its glass, opening, typing and
+# carrying it, and a reminder that arrives with the app closed and is then clicked. Goes through all of
+# it before it fails, so that one run shows everything. Leaves pictures and the app's logs in shots/.
 # Made for the machines of GitHub Actions.
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force shots | Out-Null
 $out = Join-Path (Get-Location) "shots"
 $problems = [System.Collections.Generic.List[string]]::new()
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
-Add-Type -Namespace Try -Name Mouse -MemberDefinition @"
+Add-Type -Namespace Try -Name Win -MemberDefinition @"
+[StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string kind, string title);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfoW(uint action, uint number, string text, uint flags);
 "@
 $desktop = [System.Windows.Automation.AutomationElement]::RootElement
 $scope = [System.Windows.Automation.TreeScope]
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 
 function Save-Screen($name) {
     $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -32,10 +37,45 @@ function Wait-For($seconds, $question) {
     do { $answer = & $question; if ($answer) { return $answer }; Start-Sleep -Milliseconds 400 } while ((Get-Date) -lt $end)
 }
 
-# Where the panel is on screen, or nothing.
-function Get-Panel {
-    $window = Find-Element $desktop $scope::Children NameProperty "DaysLeft"
-    if ($window -and -not $window.Current.IsOffscreen) { $window.Current.BoundingRectangle }
+# Where the widget is, or nothing. It is about 250 high while it is small and 650 when it is open.
+function Get-Widget {
+    $window = [Try.Win]::FindWindowW([NullString]::Value, "DaysLeft")
+    $box = New-Object Try.Win+Box
+    if ($window -ne [IntPtr]::Zero -and [Try.Win]::GetWindowRect($window, [ref]$box)) {
+        [pscustomobject]@{ Left = $box.Left; Top = $box.Top; Right = $box.Right; Bottom = $box.Bottom; Open = ($box.Bottom - $box.Top) -gt 400 }
+    }
+}
+
+function Send-Mouse($x, $y, $flags) {
+    [Try.Win]::SetCursorPos($x, $y) | Out-Null
+    Start-Sleep -Milliseconds 120
+    foreach ($flag in $flags) { [Try.Win]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+}
+function Send-Click($x, $y) { Send-Mouse $x $y @(2, 4); Start-Sleep 2 }
+
+# The average colour of the widget as it is on screen.
+function Get-Colour($image, $box) {
+    $sum = @(0, 0, 0); $count = 0
+    for ($x = $box.Left + 30; $x -lt $box.Right - 30; $x += 7) {
+        for ($y = $box.Top + 30; $y -lt $box.Bottom - 30; $y += 7) {
+            $c = $image.GetPixel($x, $y); $sum[0] += $c.R; $sum[1] += $c.G; $sum[2] += $c.B; $count++
+        }
+    }
+    $sum | ForEach-Object { [int]($_ / $count) }
+}
+
+# A wallpaper that runs from one colour to another, with stripes for the glass to bend.
+function Set-Wallpaper($name, $from, $to) {
+    $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+    $draw = [System.Drawing.Graphics]::FromImage($image)
+    $fill = New-Object System.Drawing.Drawing2D.LinearGradientBrush $all, $from, $to, 60
+    $draw.FillRectangle($fill, $all)
+    $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(150, 255, 255, 255)), 5
+    for ($x = -$all.Height; $x -lt $all.Width; $x += 90) { $draw.DrawLine($pen, $x, $all.Height, $x + $all.Height, 0) }
+    $file = Join-Path $env:TEMP "$name.png"
+    $image.Save($file)
+    [Try.Win]::SystemParametersInfoW(20, 0, $file, 3) | Out-Null
 }
 
 # The machines of GitHub Actions come with Do not disturb on, which keeps every banner away.
@@ -54,17 +94,9 @@ function Test-That($what, $true_or_false) {
     if ($true_or_false) { "ok      $what" } else { "PROBLEM $what"; $problems.Add($what) }
 }
 
-# Without a graphics card Windows paints glass as one flat grey. This makes it draw the real thing.
-function Start-Glass {
-    New-ItemProperty -Force "HKLM:\SOFTWARE\Microsoft\Windows\Dwm" -Name ForceEffectMode -PropertyType DWord -Value 2 | Out-Null
-    Stop-Process -Name dwm -Force
-    Start-Sleep 6
-}
-
 # A banner takes up the corner by the tray. Windows hides it from programs that look for windows, so
 # this compares pictures of that corner.
 function Test-Changed($before, $now) {
-    $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     $changed = 0
     foreach ($i in 0..99) {
         $x, $y = ($area.Right - 340 + 32 * ($i % 10)), ($area.Bottom - 100 + 8 * [math]::Floor($i / 10))
@@ -89,79 +121,130 @@ function Read-Log($name) {
 Get-Service WpnService, "WpnUserService*" -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType | Out-String
 $webview = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 "WebView2: $((Get-ItemProperty $webview -ErrorAction SilentlyContinue).pv)"
-$colours = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
-"see-through windows: $((Get-ItemProperty $colours -ErrorAction SilentlyContinue).EnableTransparency)"
-Start-Glass
 Stop-Quiet
 
 $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
 Start-Process $setup.FullName -ArgumentList "/S" -Wait
 $exe = Join-Path $env:LOCALAPPDATA "DaysLeft/days-left.exe"
 if (-not (Test-Path $exe)) { throw "The installer did not put the app at $exe" }
-(New-Object -ComObject Shell.Application).MinimizeAll()
+$shell = New-Object -ComObject Shell.Application
+$shell.MinimizeAll()
 Start-Sleep 2
 
-"--- first start, which opens the panel by itself"
+"--- first start, which puts the widget on the desktop"
 $env:DAYSLEFT_DIR = Join-Path $env:TEMP "daysleft-first"
 Start-Process $exe
 Start-Sleep 12
 Save-Screen "1-first-start" | Out-Null
-$panel = Get-Panel
-$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-"panel: $panel, free part of the screen: $area"
+$widget = Get-Widget
+"widget: $widget, free part of the screen: $area"
 $check = Read-Check
 $check
-$log = Read-Log "1-first-start"
 Test-That "the app keeps running" ([bool](Get-Process days-left -ErrorAction SilentlyContinue))
 Test-That "Windows holds the reminders" ([bool]($check -match "waiting reminders: [1-9]"))
-Test-That "the panel came up" ([bool]$panel)
-Test-That "the panel is in the corner by the tray" ($panel -and $panel.Right -le $area.Right -and $panel.Right -ge $area.Right - 40 -and $panel.Bottom -le $area.Bottom -and $panel.Bottom -ge $area.Bottom - 40)
+Test-That "the widget is there, and small" ($widget -and -not $widget.Open)
+Test-That "it is in the top right corner" ($widget -and $widget.Right -le $area.Right -and $widget.Right -ge $area.Right - 20 -and $widget.Top -ge 0 -and $widget.Top -le 20)
+$run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").PSObject.Properties | Where-Object { "$($_.Value)" -match "days-left" }
+Test-That "it starts again with Windows" ([bool]$run)
 
-"--- started again while running, over a red window that the glass should let through"
-$red = New-Object System.Windows.Forms.Form -Property @{ FormBorderStyle = "None"; WindowState = "Maximized"; BackColor = "Red"; ShowInTaskbar = $false }
+"--- another wallpaper, which the glass should show"
+Set-Wallpaper "dark" "Navy" "DarkRed"
+Start-Sleep 5
+$dark = Get-Colour (Save-Screen "2-dark-wallpaper") $widget
+Set-Wallpaper "light" "Gold" "LightSkyBlue"
+Start-Sleep 5
+$light = Get-Colour (Save-Screen "3-light-wallpaper") $widget
+"colour of the widget: $dark on dark, $light on light"
+Test-That "the glass follows the wallpaper" (($light[1] - $dark[1]) -gt 60)
+
+"--- another window over it, and the desktop shown again"
+$red = New-Object System.Windows.Forms.Form -Property @{ FormBorderStyle = "None"; StartPosition = "Manual"; Bounds = $area; BackColor = "Red"; Text = "red" }
 $red.Show(); $red.Activate()
 [System.Windows.Forms.Application]::DoEvents()
 Start-Sleep 2
+$over = Get-Colour (Save-Screen "4-covered") $widget
+Test-That "other windows cover the widget" ($over[0] -gt 240 -and $over[1] -lt 15)
+$shell.ToggleDesktop()
+Start-Sleep 2
+[System.Windows.Forms.Application]::DoEvents()
+$bare = Get-Colour (Save-Screen "5-show-desktop") $widget
+"colour there: $over covered, $bare with the desktop shown"
+Test-That "showing the desktop shows the widget" ($bare[1] -gt 60)
+$shell.ToggleDesktop()
+Start-Sleep 2
+[System.Windows.Forms.Application]::DoEvents()
+
+"--- started again while running, which opens it above the other window"
 Start-Process $exe
 Start-Sleep 5
 [System.Windows.Forms.Application]::DoEvents()
-$image = Save-Screen "2-second-start"
-$panel = Get-Panel
-Test-That "the panel comes back when the app is started again" ([bool]$panel)
-if ($panel) {
-    $sum = @(0, 0, 0); $count = 0
-    for ($x = $panel.Left + 10; $x -lt $panel.Right - 10; $x += 9) {
-        for ($y = $panel.Top + 10; $y -lt $panel.Bottom - 10; $y += 9) {
-            $c = $image.GetPixel([int]$x, [int]$y); $sum[0] += $c.R; $sum[1] += $c.G; $sum[2] += $c.B; $count++
-        }
-    }
-    $mean = $sum | ForEach-Object { [math]::Round($_ / $count) }
-    "mean colour of the panel over red: $mean"
-    Test-That "the glass lets the colour behind it through" ($mean[0] - $mean[1] -gt 10)
-}
-
-"--- a line typed into the form"
+$open = Get-Widget
+$seen = Get-Colour (Save-Screen "6-open") $open
+"open: $open, colour $seen"
+Test-That "it opens up" ($open.Open)
+Test-That "it is above the other window" ($seen[1] -gt 60)
 [System.Windows.Forms.SendKeys]::SendWait("^n")
 Start-Sleep 2
 [System.Windows.Forms.SendKeys]::SendWait("Giỗ bà nội 12/3 âm")
 Start-Sleep 2
-Save-Screen "3-typing" | Out-Null
-[System.Windows.Forms.SendKeys]::SendWait("{ESC}{ESC}")
+Save-Screen "7-typing" | Out-Null
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}")
 Start-Sleep 2
+Test-That "Escape makes it small again" (-not (Get-Widget).Open)
 $red.Close()
-Read-Log "3-typing"
-Stop-Process -Name days-left -ErrorAction SilentlyContinue
+[System.Windows.Forms.Application]::DoEvents()
+Start-Sleep 1
+
+"--- opened with the mouse, left again, and carried away"
+$widget = Get-Widget
+Send-Click ($widget.Left + 80) ($widget.Top + 60)
+Save-Screen "8-clicked" | Out-Null
+Test-That "a click opens it" ((Get-Widget).Open)
+Send-Click 300 500
+Test-That "a click elsewhere makes it small again" (-not (Get-Widget).Open)
+Send-Mouse ($widget.Left + 80) ($widget.Top + 60) @(2)
+foreach ($i in 1..20) { [Try.Win]::SetCursorPos($widget.Left + 80 - 20 * $i, $widget.Top + 60 + 12 * $i) | Out-Null; Start-Sleep -Milliseconds 30 }
+[Try.Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+Start-Sleep 2
+$moved = Get-Widget
+Save-Screen "9-carried" | Out-Null
+"from $widget to $moved"
+Test-That "it can be carried" ([math]::Abs($widget.Left - 400 - $moved.Left) -lt 30 -and [math]::Abs($widget.Top + 240 - $moved.Top) -lt 30 -and -not $moved.Open)
+
+"--- what it costs while it lies there"
+$app = Get-Process days-left
+$all = Get-CimInstance Win32_Process
+$family = @($app.Id)
+do { $before = $family.Count; $family = @($family + ($all | Where-Object { $_.ParentProcessId -in $family }).ProcessId | Select-Object -Unique) } while ($family.Count -gt $before)
+$measure = { Get-Process -Id $family -ErrorAction SilentlyContinue }
+$cpu = (& $measure | Measure-Object CPU -Sum).Sum
+Start-Sleep 30
+"$($family.Count) processes, $([int]((& $measure | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)) MB of their own, $([math]::Round((& $measure | Measure-Object CPU -Sum).Sum - $cpu, 2)) s of processor time in 30 s"
+Read-Log "9-carried"
+Stop-Process -Name days-left
 Start-Sleep 2
 
-"--- dark, opened by the address a notification has"
-$env:DAYSLEFT_THEME = "dark"
-Start-Process $exe -ArgumentList "daysleft://event/quoc-khanh"
+"--- floating above the others, where it was put before"
+$state = Join-Path $env:DAYSLEFT_DIR "state.json"
+$saved = Get-Content $state -Raw | ConvertFrom-Json
+$saved.float = $true
+$saved | ConvertTo-Json | Set-Content $state -Encoding utf8NoBOM
+$red = New-Object System.Windows.Forms.Form -Property @{ FormBorderStyle = "None"; StartPosition = "Manual"; Bounds = $area; BackColor = "Red"; Text = "red" }
+$red.Show(); $red.Activate()
+[System.Windows.Forms.Application]::DoEvents()
+Start-Process $exe
 Start-Sleep 7
-Save-Screen "4-dark" | Out-Null
-Test-That "the address opens the panel with the app closed before" ([bool](Get-Panel))
-Read-Log "4-dark"
-Stop-Process -Name days-left -ErrorAction SilentlyContinue
-Remove-Item Env:DAYSLEFT_THEME
+[System.Windows.Forms.Application]::DoEvents()
+$again = Get-Widget
+$seen = Get-Colour (Save-Screen "10-floating") $again
+"at $again, colour $seen"
+Test-That "it comes back where it was" ($again.Left -eq $moved.Left -and $again.Top -eq $moved.Top)
+Test-That "it floats above the other window" ($seen[1] -gt 60)
+$red.Close()
+Read-Log "10-floating"
+Stop-Process -Name days-left
 Start-Sleep 2
 
 "--- a reminder within two minutes, with the app closed"
@@ -183,27 +266,26 @@ $check
 Test-That "the reminder is waiting" ([bool]($check -match "waiting reminders: 1"))
 "due at $due, now $(Get-Date)"
 Start-Sleep ([math]::Max(0, ($due - (Get-Date)).TotalSeconds - 3))
-$before = Save-Screen "5-reminder"
-$banner = Wait-For 30 { Test-Changed $before (Save-Screen "5-reminder") }
+$before = Save-Screen "11-reminder"
+$banner = Wait-For 30 { Test-Changed $before (Save-Screen "11-reminder") }
 "banner: $banner, now $(Get-Date)"
 # A pointer resting on the banner keeps it on screen.
-[Try.Mouse]::SetCursorPos($area.Right - 200, $area.Bottom - 60) | Out-Null
+[Try.Win]::SetCursorPos($area.Right - 200, $area.Bottom - 60) | Out-Null
 Start-Sleep 1
-Save-Screen "5-reminder" | Out-Null
+Save-Screen "11-reminder" | Out-Null
 Test-That "the reminder came up as a banner" ([bool]$banner)
 $check = Read-Check
 $check
 Test-That "the reminder is no longer waiting" ([bool]($check -match "waiting reminders: 0"))
 Test-That "Windows keeps the reminder in its list" ([bool]($check -match "shown reminders: 1"))
 if ($banner) {
-    [Try.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-    [Try.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep 8
-    Save-Screen "6-clicked" | Out-Null
-    Test-That "a click on the banner opens the panel" ([bool](Get-Panel))
+    Send-Click ($area.Right - 200) ($area.Bottom - 60)
+    Start-Sleep 7
+    Save-Screen "12-notification" | Out-Null
+    Test-That "a click on the banner opens the widget" ((Get-Widget).Open)
 }
 $env:DAYSLEFT_DIR = $data
-Read-Log "6-clicked"
+Read-Log "12-notification"
 
 if ($problems.Count) { throw "$($problems.Count) problem(s): $($problems -join '; ')" }
 "Everything passed."

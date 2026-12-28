@@ -7,7 +7,7 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** What the app last sent. Dates, words and counts all come from there. */
 let D = null;
-const ui = { mode: "list", all: false, sel: null, pos: 0, draft: null, text: "", undoTimer: 0 };
+const ui = { mode: "list", all: false, sel: null, pos: 0, draft: null, text: "", undoTimer: 0, small: false };
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const I = {
@@ -25,6 +25,7 @@ const dayOf = n => { const t = new Date((today0 + n) * 864e5); return { d: t.get
 const xOf = n => LW / 2 + n / range() * (strip.clientWidth - LW);
 
 function drawBase() {
+  if (ui.small) return;
   const W = strip.clientWidth, k = (W - LW) / range(), edge = Math.ceil(LW / 2 / k), long = range() > 800;
   let s = "";
   for (let n = -edge; n <= range() + edge; n++) {
@@ -65,6 +66,7 @@ function drawLens() {
 
 function glide() {
   cancelAnimationFrame(frame);
+  if (ui.small) return;
   if (still.matches) { shown = ui.pos; speed = 0; return drawLens(); }
   const step = () => {
     speed = speed * .68 + (ui.pos - shown) * .13;
@@ -80,7 +82,7 @@ function glide() {
 const selected = () => D.rows.find(r => r.event.id === ui.sel && r.offset === ui.pos) || D.rows.find(r => r.offset === ui.pos);
 
 function hero() {
-  const day = D.days[ui.pos], hit = selected(), big = $(".big");
+  const day = D.days[ui.pos], hit = selected(), big = $(".hero .big");
   $(".hname").textContent = hit ? hit.event.name : day.title;
   big.innerHTML = ui.pos === 0 ? "<b>Hôm nay</b>" : day.parts.map(p => "<b>" + p[0] + "</b><span>" + p[1] + "</span>").join("");
   big.classList.toggle("long", day.parts.length > 2);
@@ -89,8 +91,8 @@ function hero() {
   const mac = D.os === "mac";
   $(".acts").innerHTML = hit
     ? (hit.event.id === D.pin
-        ? '<span class="pinned">' + I.pin + (mac ? "Đang ghim trên thanh menu" : "Đang ghim ở khay hệ thống") + "</span>"
-        : '<button class="pill" data-do="pin">' + I.pin + (mac ? "Ghim lên thanh menu" : "Ghim ở khay hệ thống") + "</button>")
+        ? '<span class="pinned">' + I.pin + (mac ? "Đang ghim trên thanh menu" : "Đang ghim trên widget") + "</span>"
+        : '<button class="pill" data-do="pin">' + I.pin + (mac ? "Ghim lên thanh menu" : "Ghim lên widget") + "</button>")
       + '<button class="pill right" data-do="edit">Sửa</button>'
     : '<button class="pill" data-do="add">' + I.plus + "Thêm sự kiện vào ngày này</button>";
   slider.value = ui.pos;
@@ -138,25 +140,74 @@ function settings() {
   const sw = (k, t) => "<label>" + t + '<input class="sw" type="checkbox" role="switch" data-s="' + k + '"' + (D[k] ? " checked" : "") + "></label>";
   return '<div class="head"><button class="ib" data-do="back" aria-label="Quay lại">' + I.back + "</button><h2>Cài đặt</h2></div>" + denied() + '<div class="set">'
     + sw("autostart", "Mở cùng máy tính")
+    + (D.os === "win" ? sw("float", "Luôn nổi trên cửa sổ khác") : "")
     + '<label>Giờ nhắc<select class="sel" data-s="hour">' + hours.map(h => opt(h, h, D.hour)).join("") + "</select></label>"
     + (D.os === "mac" ? '<label>Chữ trên thanh menu<select class="sel" data-s="bar">' + opt("full", "Tên và thời gian", D.bar) + opt("time", "Chỉ thời gian", D.bar) + opt("days", "Số ngày", D.bar) + "</select></label>" : "")
     + sw("solid", "Giảm trong suốt")
     + '<div class="end"><span>DaysLeft ' + esc(D.version) + '</span><button class="pill" data-do="quit">Thoát DaysLeft</button></div></div>';
 }
 
+/** The widget as it lies on the Windows desktop: the pinned event and three others. */
+function peek() {
+  const top = D.rows.find(r => r.event.id === D.pin) ?? D.rows[0], next = D.rows.filter(r => r !== top).slice(0, 3);
+  const parts = top?.offset ? top.say.match(/\d+ \S+/g).map(p => p.split(" ")) : [];
+  return '<button class="ib" data-do="add" aria-label="Thêm sự kiện">' + I.plus + "</button>"
+    + (D.problem || D.denied ? '<div class="bar" role="alert"><span>' + (D.problem ? "Có lỗi với danh sách sự kiện." : "Thông báo đang bị tắt.") + '</span><button class="pill" data-do="unfold">Xem</button></div>' : "")
+    + (top
+      ? '<button class="now" data-do="unfold"><b>' + esc(top.event.name) + '</b><span class="big' + (parts.length > 2 ? " long" : "") + '">'
+        + (top.offset ? parts.map(([n, unit]) => "<b>" + n + "</b><span>" + unit + "</span>").join("") : "<b>Hôm nay</b>") + "</span><small>" + esc(top.date) + "</small></button>"
+      : '<button class="now" data-do="unfold"><b>Chưa có sự kiện nào sắp tới</b><small>Bấm dấu cộng để thêm.</small></button>')
+    + (next.length ? '<ul class="rows">' + next.map(r => '<li><button class="row" data-row="' + esc(r.event.id) + '" data-at="' + r.offset + '"><span>' + esc(r.event.name) + "</span><span>" + esc(r.say) + "</span></button></li>").join("") + "</ul>" : "");
+}
+
 function draw() {
+  root.toggleAttribute("data-small", ui.small);
+  for (const p of $$(".pane")) p.hidden = p.classList.contains("peek") !== ui.small;
+  if (ui.small) { $(".peek").innerHTML = peek(); return report(); }
   body.innerHTML = ui.mode === "form" ? form() : ui.mode === "settings" ? settings() : list();
   const scroll = $(".scroll");
   if (scroll) scroll.style.maxHeight = Math.max(200, screen.availHeight - 430) + "px";
   if (ui.mode === "form") preview();
   hero();
-  report();
+  return report();
 }
 
-/** Tells the app where the glass goes. It shows the window after the first of these. */
-function report() {
-  const panes = D.os === "win" ? [] : $$(".pane").map(p => ({ left: p.offsetLeft, top: p.offsetTop, width: p.offsetWidth, height: p.offsetHeight, radius: parseFloat(getComputedStyle(p).borderTopLeftRadius) }));
-  invoke("layout", { height: document.body.offsetHeight, panes, busy: ui.mode === "form" && ui.text !== "", solid: D.solid });
+/** Tells the app where the glass goes. It shows the window after the first of these. On Windows the
+    app answers with its place on the screen, and the glass is drawn here. */
+async function report() {
+  const panes = $$(".pane:not([hidden])").map(p => ({ left: p.offsetLeft, top: p.offsetTop, width: p.offsetWidth, height: p.offsetHeight, radius: parseFloat(getComputedStyle(p).borderTopLeftRadius) }));
+  const main = $("#app"), size = { width: main.offsetWidth + 2 * main.offsetLeft, height: document.body.offsetHeight };
+  const at = await invoke("layout", { shape: { ...size, panes, busy: ui.mode === "form" && ui.text !== "", solid: D.solid, small: ui.small } });
+  if (D.os === "win" && at) glass.lay(D.solid ? [] : panes, size, at);
+}
+
+/** Windows: opens the widget up, or makes it small again. It is out of sight while its window changes
+    size. It waits by the clock, because a window that is covered gets no animation frames. */
+const pause = ms => new Promise(done => setTimeout(done, ms));
+async function fold(small) {
+  if (D.os !== "win" || ui.small === small) return;
+  root.classList.add("turning");
+  ui.small = small;
+  if (small) { ui.mode = "list"; ui.draft = null; ui.text = ""; ui.all = false; }
+  await pause(35);
+  const done = draw();
+  if (!ui.small) { drawBase(); shown = ui.pos; speed = 0; drawLens(); }
+  await done;
+  await pause(35);
+  root.classList.remove("turning");
+}
+
+/** The wallpaper, which the glass is made from. */
+async function hang() {
+  const desk = await invoke("desk");
+  if (!desk) { root.dataset.flat = ""; return; }
+  let image = null;
+  // The second is the copy Windows keeps, for a picture in a format the page cannot read.
+  for (const copy of desk.picture ? [false, true] : []) {
+    try { image = await createImageBitmap(new Blob([await invoke("wallpaper", { copy })])); break; } catch { /* try the next */ }
+  }
+  glass.hang(desk, image);
+  image?.close();
 }
 
 /** Takes in fresh data and keeps the lens where it was, or on the event it was on. */
@@ -175,14 +226,18 @@ function take(view, go) {
   glide();
 }
 
-async function open() {
+async function open(unfold) {
   const [view, event] = await Promise.all([invoke("load"), invoke("wanted_event")]);
+  const first = view.os === "win" && ui.opened === undefined;
+  if (first) { ui.small = true; root.classList.add("turning"); await hang(); }
   if (ui.mode !== "form" || !ui.text) { ui.mode = "list"; ui.draft = null; ui.all = false; ui.sel = null; }
   ui.opened = false;
   if (ui.mode === "form") { D = view; draw(); return; }
   take(view, event ?? view.pin);
   ui.opened = true;
-  shown = ui.pos; speed = 0; drawLens();
+  if (ui.small && (unfold || event)) return fold(false);
+  if (first) pause(60).then(() => root.classList.remove("turning"));
+  if (!ui.small) { shown = ui.pos; speed = 0; drawLens(); }
 }
 
 /* The form */
@@ -194,6 +249,7 @@ async function preview() {
 }
 const clean = f => ({ ...f, name: f.name.trim(), year: f.repeat === "once" ? f.year : undefined });
 async function openForm(event) {
+  await fold(false);
   ui.draft = event ? { ...event } : await invoke("blank", { offset: ui.pos });
   ui.text = ui.draft.name;
   ui.mode = "form";
@@ -222,7 +278,8 @@ async function submit() {
 function leave() { ui.mode = "list"; ui.draft = null; ui.text = ""; draw(); $('[aria-label="Thêm sự kiện"]').focus(); }
 
 const acts = {
-  settings() { ui.mode = "settings"; draw(); $('[data-do="back"]').focus(); },
+  async settings() { await fold(false); ui.mode = "settings"; draw(); $('[data-do="back"]').focus(); },
+  unfold() { const r = D.rows.find(r => r.event.id === D.pin); if (r) { ui.sel = D.pin; ui.pos = Math.min(r.offset, range()); } return fold(false); },
   add: () => openForm(null),
   edit: () => openForm(selected().event),
   back: leave,
@@ -233,16 +290,27 @@ const acts = {
   allow: () => invoke("notification_settings"),
   quit: () => invoke("quit"),
 };
+/* Windows: the widget can be carried by any part that does not use the pointer itself. */
+let press = null, carried = false;
+addEventListener("pointerdown", e => {
+  carried = false;
+  press = D?.os === "win" && e.button === 0 && !e.target.closest("input,select,label,.strip,.scroll") ? [e.screenX, e.screenY] : null;
+});
+addEventListener("pointermove", e => {
+  if (!press || Math.hypot(e.screenX - press[0], e.screenY - press[1]) < 5) return;
+  press = null; carried = true;
+  invoke("carry");
+});
 document.addEventListener("click", e => {
   const b = e.target.closest("button");
-  if (!b) return;
-  if (b.dataset.row) { ui.sel = b.dataset.row; ui.pos = +b.dataset.at; hero(); glide(); }
+  if (!b || carried) return;
+  if (b.dataset.row) { ui.sel = b.dataset.row; ui.pos = Math.min(+b.dataset.at, range()); if (ui.small) fold(false); else { hero(); glide(); } }
   else if (b.dataset.past) openForm(D.past.find(r => r.event.id === b.dataset.past).event);
   else if (b.dataset.do) acts[b.dataset.do]();
 });
 document.addEventListener("submit", e => { e.preventDefault(); submit(); });
 slider.addEventListener("pointerdown", () => dragging = true);
-addEventListener("pointerup", () => dragging = false);
+addEventListener("pointerup", () => { dragging = false; press = null; });
 slider.addEventListener("input", () => {
   let n = +slider.value;
   if (dragging) {
@@ -267,17 +335,20 @@ document.addEventListener("input", async e => {
   else if (t.dataset.ahead) { const v = +t.dataset.ahead; f.remind = t.checked ? [...f.remind, v] : f.remind.filter(x => x !== v); }
   else if (t.dataset.s) {
     D[t.dataset.s] = t.type === "checkbox" ? t.checked : t.value;
-    const view = await invoke("set", { bar: D.bar, hour: D.hour, solid: D.solid, autostart: D.autostart });
+    const view = await invoke("set", { bar: D.bar, hour: D.hour, solid: D.solid, autostart: D.autostart, float: D.float });
     D = view; root.dataset.solid = D.solid; report();
   }
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { e.preventDefault(); ui.mode === "list" ? invoke("close") : leave(); }
+  if (e.key === "Escape") { e.preventDefault(); ui.mode !== "list" ? leave() : D.os === "win" ? fold(true) : invoke("close"); }
   else if ((e.metaKey || e.ctrlKey) && e.key === "n") { e.preventDefault(); if (ui.mode !== "form") openForm(null); }
   else if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); if (ui.mode === "list") acts.settings(); }
 });
 document.addEventListener("contextmenu", e => { if (!e.target.closest(".tx")) e.preventDefault(); });
 
-listen("open", open);
+listen("open", () => open(true));
+listen("fold", () => { if (ui.mode !== "form" || !ui.text) fold(true); });
+listen("moved", e => glass.lay(null, null, e.payload));
+listen("desk", () => hang().then(report));
 listen("changed", async () => { if (ui.mode === "list" && ui.opened) take(await invoke("load")); });
-open();
+open(false);

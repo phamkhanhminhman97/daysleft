@@ -50,6 +50,9 @@ pub fn start(app: &AppHandle) {
                 thread::sleep(Duration::from_secs(15));
                 make_up(&app, seen.datetime());
             }
+            // A slide show changes the wallpaper without telling anyone.
+            #[cfg(windows)]
+            panel::look(&app);
             if now.timestamp().as_second() - saved.timestamp().as_second() >= 30 * 60 {
                 mark_alive(&app);
                 saved = now.clone();
@@ -66,8 +69,8 @@ fn until_next(now: &ZonedDateTime) -> Duration {
     left.min(TICK)
 }
 
-/// The app has no window and no icon in the Dock, so the first start shows where it lives. On
-/// Windows, so does a start that comes from a click on a notification.
+/// The app has no window and no icon in the Dock, so the first start shows where it lives. On Windows
+/// each start puts the widget on the desktop.
 fn first_run(app: &AppHandle) {
     let first = {
         let state = app.state::<App>();
@@ -78,7 +81,7 @@ fn first_run(app: &AppHandle) {
         first
     };
     let clicked = event_in(&std::env::args().collect::<Vec<_>>());
-    if first || clicked.is_some() {
+    if cfg!(windows) || first {
         // The menu bar needs a moment to give the icon its place.
         thread::sleep(Duration::from_millis(600));
         panel::open(app, clicked);

@@ -7,7 +7,7 @@ use days_core::{Cal, Event, Repeat};
 use jiff::civil::{DateTime, Time, time};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::log::note;
+use crate::{log::note, spot::Area};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -26,6 +26,10 @@ pub struct State {
     /// "08:00"
     pub hour: String,
     pub solid: bool,
+    /// On Windows, the widget stays above the other windows.
+    pub float: bool,
+    /// On Windows, where the widget lies while it is small.
+    pub home: Option<Area>,
     /// When the app last knew it was running. Reminders due since then may have been missed.
     pub last_alive: Option<DateTime>,
     pub welcomed: bool,
@@ -33,7 +37,16 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        State { pin: Some("tet".into()), bar: Bar::Full, hour: "08:00".into(), solid: false, last_alive: None, welcomed: false }
+        State {
+            pin: Some("tet".into()),
+            bar: Bar::Full,
+            hour: "08:00".into(),
+            solid: false,
+            float: false,
+            home: None,
+            last_alive: None,
+            welcomed: false,
+        }
     }
 }
 

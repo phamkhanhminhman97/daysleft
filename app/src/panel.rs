@@ -1,4 +1,4 @@
-//! The panel under the menu bar icon. Its window exists only while it is in use: hidden for a
+//! The panel under the menu bar icon of a Mac. Its window exists only while it is in use: hidden for a
 //! while, it is closed and the web view's memory goes back to the system.
 
 use std::{
@@ -10,16 +10,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde::Deserialize;
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    Window, WindowEvent,
 };
 
-use crate::{App, log::note, tray};
+use crate::{App, Layout, Pane, log::note, tray};
 
 pub const LABEL: &str = "panel";
-/// Clear space around the glass on a Mac, where its shadow falls. style.css has the same numbers.
-const MARGIN: f64 = if cfg!(target_os = "macos") { 24.0 } else { 0.0 };
+/// Clear space around the glass, where its shadow falls. style.css has the same numbers.
+const MARGIN: f64 = 24.0;
 const WIDTH: f64 = 372.0 + 2.0 * MARGIN;
 const KEEP: Duration = Duration::from_secs(20);
 
@@ -38,17 +38,6 @@ pub struct Panel {
     pub event: Mutex<Option<String>>,
     /// Events opened by a click on their notification, which need no reminder again.
     pub clicked: Mutex<Vec<String>>,
-}
-
-/// One sheet of glass, measured from the top left of the page.
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[cfg_attr(windows, allow(dead_code))]
-pub struct Pane {
-    pub left: f64,
-    pub top: f64,
-    pub width: f64,
-    pub height: f64,
-    pub radius: f64,
 }
 
 pub fn toggle(app: &AppHandle) {
@@ -70,8 +59,8 @@ pub fn open(app: &AppHandle, event: Option<String>) {
     panel.clicked.lock().unwrap().extend(event.clone());
     *panel.event.lock().unwrap() = event;
     let app = app.clone();
-    // Never on the main thread: on Windows it would wait there for a web view that needs that same
-    // thread to come into being. Tauri says so in its documentation of WebviewWindowBuilder.
+    // Never on the main thread, which the web view may need to come into being. Tauri says so in its
+    // documentation of WebviewWindowBuilder.
     thread::spawn(move || {
         let state = app.state::<App>();
         let _one = state.panel.building.lock().unwrap();
@@ -88,7 +77,7 @@ pub fn open(app: &AppHandle, event: Option<String>) {
 }
 
 fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
+    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("DaysLeft")
         .inner_size(WIDTH, 560.0)
         .decorations(false)
@@ -97,18 +86,11 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .always_on_top(true)
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
-        // On a Mac the glass brings its own shadow, and the window would add a square one to it.
-        .shadow(cfg!(windows))
+        // The glass brings its own shadow, and the window would add a square one to it.
+        .shadow(false)
         .visible(false)
-        .theme(theme());
-    // Tauri clears the white a new window starts with only for windows from its configuration file.
-    // Left alone, it lies between the page and the Acrylic behind it.
-    #[cfg(windows)]
-    let builder = builder.background_color(tauri::window::Color(0, 0, 0, 0));
-    let window = builder.build()?;
-    #[cfg(windows)]
-    dress(&window);
-    Ok(window)
+        .theme(theme())
+        .build()
 }
 
 /// DAYSLEFT_THEME=dark or light, for looking at the other one. Otherwise the system decides.
@@ -144,9 +126,17 @@ pub fn hide(app: &AppHandle) {
     });
 }
 
+pub fn on_event(window: &Window, event: &WindowEvent) {
+    // Only a panel that is on screen can lose the focus to something else.
+    if let WindowEvent::Focused(false) = event
+        && window.is_visible().unwrap_or(false)
+    {
+        hide(window.app_handle());
+    }
+}
+
 /// Closes the panel on a click in another app. Losing the focus closes it as well, but macOS does
 /// not always give the focus to an app that lives on the menu bar.
-#[cfg(target_os = "macos")]
 pub fn close_on_outside_click(app: &AppHandle) {
     use objc2_app_kit::{NSEvent, NSEventMask};
 
@@ -159,12 +149,13 @@ pub fn close_on_outside_click(app: &AppHandle) {
 
 /// The page says how tall it is and where its sheets of glass go. The first time after opening,
 /// that also means it has something to show.
-pub fn layout(window: &WebviewWindow, height: f64, panes: Vec<Pane>, busy: bool, solid: bool) -> tauri::Result<()> {
+pub fn layout(window: &WebviewWindow, shape: Layout) -> tauri::Result<()> {
+    let Layout { height, panes, busy, solid, .. } = shape;
     let app = window.app_handle();
     let panel = &app.state::<App>().panel;
     panel.busy.store(busy, Relaxed);
     window.set_size(LogicalSize::new(WIDTH, height))?;
-    place(window, height)?;
+    place(window)?;
     glass(window, height, panes, solid)?;
     if panel.wanted.load(Relaxed) && !window.is_visible()? {
         window.show()?;
@@ -174,8 +165,7 @@ pub fn layout(window: &WebviewWindow, height: f64, panes: Vec<Pane>, busy: bool,
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-fn place(window: &WebviewWindow, _height: f64) -> tauri::Result<()> {
+fn place(window: &WebviewWindow) -> tauri::Result<()> {
     let app = window.app_handle();
     let Some(rect) = app.tray_by_id(tray::ID).and_then(|t| t.rect().ok().flatten()) else { return Ok(()) };
     let at = rect.position.to_physical::<f64>(1.0);
@@ -191,48 +181,6 @@ fn place(window: &WebviewWindow, _height: f64) -> tauri::Result<()> {
     window.set_position(PhysicalPosition::new(x, at.y + size.height))
 }
 
-#[cfg(windows)]
-fn place(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
-    let _ = tray::ID;
-    let Some(monitor) = window.primary_monitor()? else { return Ok(()) };
-    let scale = monitor.scale_factor();
-    let area = monitor.work_area();
-    let margin = 12.0 * scale;
-    // The window reaches a little past what is drawn of it, by an edge that nobody sees.
-    let edge = (window.inner_position()?.x - window.outer_position()?.x) as f64;
-    let x = area.position.x as f64 + area.size.width as f64 - WIDTH * scale - margin - edge;
-    let y = area.position.y as f64 + area.size.height as f64 - height * scale - margin;
-    window.set_position(PhysicalPosition::new(x, y.max(area.position.y as f64)))
-}
-
-#[cfg(windows)]
-fn glass(window: &WebviewWindow, _height: f64, _panes: Vec<Pane>, solid: bool) -> tauri::Result<()> {
-    use tauri::window::{Effect, EffectsBuilder};
-    // One backdrop for the whole window is all Windows draws, so the page keeps to one sheet.
-    let effects = (!solid).then(|| EffectsBuilder::new().effect(Effect::Acrylic).build());
-    window.set_effects(effects)
-}
-
-/// Rounds the corners the way Windows 11 does for its own flyouts, and turns off the fade of new
-/// windows, during which a see-through web view flashes white.
-#[cfg(windows)]
-fn dress(window: &WebviewWindow) {
-    use windows::Win32::{
-        Foundation::HWND,
-        Graphics::Dwm::{
-            DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
-        },
-    };
-    let Ok(hwnd) = window.hwnd() else { return };
-    for (attribute, value) in [(DWMWA_TRANSITIONS_FORCEDISABLED, 1), (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.0)] {
-        // SAFETY: both attributes take four bytes, and the pointer and size describe an i32.
-        let _ = unsafe {
-            DwmSetWindowAttribute(HWND(hwnd.0), attribute, (&raw const value).cast(), size_of::<i32>() as u32)
-        };
-    }
-}
-
-#[cfg(target_os = "macos")]
 fn glass(window: &WebviewWindow, height: f64, panes: Vec<Pane>, solid: bool) -> tauri::Result<()> {
     let target = window.clone();
     window.run_on_main_thread(move || {
@@ -244,7 +192,6 @@ fn glass(window: &WebviewWindow, height: f64, panes: Vec<Pane>, solid: bool) -> 
     })
 }
 
-#[cfg(target_os = "macos")]
 mod sheets {
     use std::cell::RefCell;
 

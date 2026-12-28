@@ -3,7 +3,12 @@
 mod clock;
 mod log;
 mod notify;
+#[cfg(target_os = "macos")]
 mod panel;
+#[cfg(windows)]
+#[path = "widget.rs"]
+mod panel;
+mod spot;
 mod store;
 mod tray;
 mod view;
@@ -15,10 +20,11 @@ use std::sync::{
 
 use days_core::{Cal, Event, Repeat};
 use jiff::{Span, ZonedDateTime, civil::Date};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
-use panel::{Pane, Panel};
+use panel::Panel;
+use serde::Deserialize;
 use store::{Bar, Store};
 use view::{Preview, View};
 
@@ -29,6 +35,31 @@ pub struct App {
     pub denied: AtomicBool,
     /// One change to the waiting reminders at a time.
     reminders: Mutex<()>,
+}
+
+/// How the page has laid itself out, in its own pixels. Each system uses a part of it.
+#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+pub struct Layout {
+    pub width: f64,
+    pub height: f64,
+    pub panes: Vec<Pane>,
+    /// Typing in the form that would be lost with the window.
+    pub busy: bool,
+    pub solid: bool,
+    /// The widget as it lies on the Windows desktop.
+    pub small: bool,
+}
+
+/// One sheet of glass, measured from the top left of the page.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Pane {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+    pub radius: f64,
 }
 
 /// DAYSLEFT_TODAY sets another day, for looking at how the app reads on it.
@@ -158,7 +189,7 @@ fn pin(app: AppHandle, id: String) -> View {
 }
 
 #[tauri::command]
-fn set(app: AppHandle, bar: Bar, hour: String, solid: bool, autostart: bool) -> View {
+fn set(app: AppHandle, bar: Bar, hour: String, solid: bool, autostart: bool, float: bool) -> View {
     let launch = app.autolaunch();
     if launch.is_enabled().unwrap_or(false) != autostart {
         let result = if autostart { launch.enable() } else { launch.disable() };
@@ -166,17 +197,20 @@ fn set(app: AppHandle, bar: Bar, hour: String, solid: bool, autostart: bool) -> 
             log::note(format!("open at login: {e}"));
         }
     }
-    change(&app, |store| {
-        (store.state.bar, store.state.solid) = (bar, solid);
+    let view = change(&app, |store| {
+        (store.state.bar, store.state.solid, store.state.float) = (bar, solid, float);
         if hour.parse::<jiff::civil::Time>().is_ok() {
             store.state.hour = hour;
         }
-    })
+    });
+    #[cfg(windows)]
+    panel::settle(&app);
+    view
 }
 
 #[tauri::command]
-fn layout(window: WebviewWindow, height: f64, panes: Vec<Pane>, busy: bool, solid: bool) -> Result<(), String> {
-    panel::layout(&window, height, panes, busy, solid).map_err(|e| {
+fn layout(window: WebviewWindow, shape: Layout) -> Result<impl serde::Serialize, String> {
+    panel::layout(&window, shape).map_err(|e| {
         log::note(format!("layout: {e}"));
         e.to_string()
     })
@@ -187,6 +221,7 @@ fn notification_settings() {
     notify::open_settings();
 }
 
+#[cfg(target_os = "macos")]
 #[tauri::command]
 fn close(app: AppHandle) {
     panel::hide(&app);
@@ -230,7 +265,15 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![
             load, wanted_event, parse, preview, blank, convert, save, remove, undo, forget_undo, pin, set, layout,
-            notification_settings, close, quit
+            notification_settings, quit,
+            #[cfg(target_os = "macos")]
+            close,
+            #[cfg(windows)]
+            panel::desk,
+            #[cfg(windows)]
+            panel::wallpaper,
+            #[cfg(windows)]
+            panel::carry,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -248,18 +291,12 @@ fn main() {
             notify::start(app.handle());
             #[cfg(target_os = "macos")]
             panel::close_on_outside_click(app.handle());
+            #[cfg(windows)]
+            panel::start(app.handle());
             clock::start(app.handle());
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // Windows takes the focus from a new window once while it is still being made ready. Only
-            // a panel that is on screen can lose it to something else.
-            if let WindowEvent::Focused(false) = event
-                && window.is_visible().unwrap_or(false)
-            {
-                panel::hide(window.app_handle());
-            }
-        })
+        .on_window_event(panel::on_event)
         .build(tauri::generate_context!())
         .expect("the app could not start")
         .run(|app, event| match event {
