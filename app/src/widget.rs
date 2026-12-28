@@ -21,7 +21,10 @@ use tauri_plugin_autostart::ManagerExt;
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
-        System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree},
+        System::{
+            Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree},
+            Registry::{HKEY, HKEY_CURRENT_USER, RegCloseKey, RegCreateKeyW},
+        },
         UI::{
             Shell::{
                 DWPOS_CENTER, DWPOS_FIT, DWPOS_SPAN, DWPOS_STRETCH, DWPOS_TILE, DefSubclassProc, DesktopWallpaper,
@@ -100,6 +103,16 @@ struct Screen {
 
 pub fn start(app: &AppHandle) {
     let _ = APP.set(app.clone());
+    // A fresh Windows account may not have this key yet, and the autostart plugin only opens it.
+    let mut key = HKEY::default();
+    // SAFETY: the name ends in a zero, and the key is closed once and not used after that.
+    unsafe {
+        let run = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
+        if let Err(e) = RegCreateKeyW(HKEY_CURRENT_USER, run, &mut key).ok() {
+            note(format!("open at login: {e}"));
+        }
+        let _ = RegCloseKey(key);
+    }
     let app = app.clone();
     // A widget that floats makes way for a film or a game. Windows does not tell when one starts.
     thread::spawn(move || {

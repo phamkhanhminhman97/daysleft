@@ -148,6 +148,9 @@ $shell.MinimizeAll()
 Start-Sleep 2
 
 "--- first start, which puts the widget on the desktop"
+# Some of these machines come without this key, others with it. The app has to manage without.
+$startup = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+if ($env:GITHUB_ACTIONS) { Remove-Item $startup -Recurse -ErrorAction SilentlyContinue }
 $env:DAYSLEFT_DIR = Join-Path $env:TEMP "daysleft-first"
 Start-Process $exe
 Start-Sleep 12
@@ -160,7 +163,7 @@ Test-That "the app keeps running" ([bool](Get-Process days-left -ErrorAction Sil
 Test-That "Windows holds the reminders" ([bool]($check -match "waiting reminders: [1-9]"))
 Test-That "the widget is there, and small" ($widget -and -not $widget.Open)
 Test-That "it is in the top right corner" ($widget -and $widget.Right -le $area.Right -and $widget.Right -ge $area.Right - 20 -and $widget.Top -ge 0 -and $widget.Top -le 20)
-$run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").PSObject.Properties | Where-Object { "$($_.Value)" -match "days-left" }
+$run = (Get-ItemProperty $startup -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { "$($_.Value)" -match "days-left" }
 Test-That "it starts again with Windows" ([bool]$run)
 
 "--- another wallpaper, which the glass should show"
