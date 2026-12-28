@@ -101,7 +101,12 @@ function Stop-Quiet {
     $switch = Wait-For 30 { Find-Element $desktop $scope::Descendants AutomationIdProperty $id }
     if (-not $switch) { return "Do not disturb: no switch found" }
     $toggle = $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
-    if ("$($toggle.Current.ToggleState)" -eq "On") { $toggle.Toggle(); Start-Sleep 1 }
+    # The page shows the switch before it knows its state, so one look at it is not enough.
+    foreach ($try in 1..5) {
+        Start-Sleep 3
+        if ("$($toggle.Current.ToggleState)" -eq "Off") { break }
+        $toggle.Toggle()
+    }
     "Do not disturb: $($toggle.Current.ToggleState)"
     Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force
 }
@@ -312,6 +317,7 @@ Read-Log "12-notification"
 # From here on this script counts in real pixels too.
 [Try.Win]::SetThreadDpiAwarenessContext([IntPtr]-4) | Out-Null
 $full = New-Object System.Drawing.Rectangle 0, 0, 1920, 1080
+if (-not (Get-Process days-left -ErrorAction SilentlyContinue)) { Start-Process $exe; Start-Sleep 8 }
 Send-Click 300 500
 Set-DisplayResolution -Width 1920 -Height 1080 -Force
 Start-Sleep 3
