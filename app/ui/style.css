@@ -33,6 +33,7 @@ svg{display:block;flex:none}
 :root.turning body{opacity:0;transition:none}
 :root[data-os=win] .pane{background:none;box-shadow:0 1px 3px rgba(4,14,30,.22),0 5px 13px rgba(4,14,30,.26)}
 :root[data-os=win]:is([data-solid=true],[data-flat]) .pane{background:var(--solid)}
+:root[data-os=win] .scroll{scrollbar-color:var(--tick) transparent}
 :root[data-small] #app{width:276px}
 .peek{padding:15px 8px 9px}
 .now{display:block;width:100%;padding:0 10px 9px;border-radius:var(--rc)}

@@ -174,10 +174,11 @@ function draw() {
   arrange();
   if (ui.small) { $(".peek").innerHTML = peek(); return report(); }
   body.innerHTML = ui.mode === "form" ? form() : ui.mode === "settings" ? settings() : list();
-  const scroll = $(".scroll");
-  if (scroll) scroll.style.maxHeight = Math.max(200, screen.availHeight - 430) + "px";
   if (ui.mode === "form") preview();
   hero();
+  // The list scrolls when the screen has no room for all of it beside everything else.
+  const scroll = $(".scroll");
+  if (scroll) scroll.style.maxHeight = Math.max(150, screen.availHeight - 16 - (document.body.offsetHeight - scroll.offsetHeight)) + "px";
   return report();
 }
 

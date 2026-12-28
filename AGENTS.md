@@ -12,7 +12,7 @@
 
 - `core` không đọc đồng hồ, không đọc file, không gọi hệ điều hành. Giao diện không tự tính ngày, mọi ngày và chữ lấy từ `core`.
 - Người dùng chính ở macOS, còn một người dùng Windows. Không có máy Windows để thử tay, nên thay đổi chạm tới Windows phải qua `scripts/check-windows.sh` và GitHub Actions.
-- Lúc panel đóng thì không có hoạt ảnh và không có bộ hẹn giờ dày. Đo lại bằng `scripts/weigh.sh` khi sửa `clock.rs` hoặc `panel.rs`.
+- Lúc panel đóng thì không có hoạt ảnh và không có bộ hẹn giờ dày. Đo lại bằng `scripts/weigh.sh` khi sửa `clock.rs` hoặc `panel.rs`. Widget trên Windows thì xem dòng đo CPU trong nhật ký của `scripts/try-windows.ps1`.
 - Không giữ khoá của `store` khi gọi khay hoặc cửa sổ. Các lệnh đó chờ luồng chính, còn luồng chính có thể đang chờ `store`.
 
 ## Lệnh kiểm tra trước khi báo xong
