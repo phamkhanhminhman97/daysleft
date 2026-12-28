@@ -252,7 +252,11 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::Focused(false) = event {
+            // Windows takes the focus from a new window once while it is still being made ready. Only
+            // a panel that is on screen can lose it to something else.
+            if let WindowEvent::Focused(false) = event
+                && window.is_visible().unwrap_or(false)
+            {
                 panel::hide(window.app_handle());
             }
         })

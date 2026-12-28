@@ -71,7 +71,6 @@ pub fn access() -> Access {
         Ok(NotificationSetting::Enabled) => Access::Allowed,
         Ok(_) => Access::Denied,
         Err(e) => {
-            // Windows has no setting for an app until its first notification.
             note(format!("notification setting: {e}"));
             Access::Allowed
         }
@@ -109,6 +108,11 @@ fn tag(id: &str) -> HSTRING {
 pub fn set(list: &[Reminder]) -> std::result::Result<(), String> {
     let notifier = notifier().map_err(|e| format!("no notifier, {e}"))?;
     let mut trouble = Vec::new();
+    if notifier.Setting().is_err()
+        && let Err(e) = introduce(&notifier)
+    {
+        trouble.push(format!("introducing the app, {e}"));
+    }
     match notifier.GetScheduledToastNotifications() {
         Ok(waiting) => {
             for old in waiting {
@@ -129,6 +133,19 @@ pub fn set(list: &[Reminder]) -> std::result::Result<(), String> {
         trouble.push(format!("Windows holds {held:?} of {}", list.len()));
     }
     if trouble.is_empty() { Ok(()) } else { Err(trouble.join("; ")) }
+}
+
+/// Windows takes reminders from an app that has never shown a notification, and then drops each of
+/// them when its time comes. Until the first one it has no setting for the app either. That first
+/// one may stay out of sight and be taken away at once.
+fn introduce(notifier: &ToastNotifier) -> Result<()> {
+    let (tag, group) = (tag("first"), HSTRING::from(GROUP));
+    let first = ToastNotification::CreateToastNotification(&toast("DaysLeft", "", "")?)?;
+    first.SetTag(&tag)?;
+    first.SetGroup(&group)?;
+    first.SetSuppressPopup(true)?;
+    notifier.Show(&first)?;
+    ToastNotificationManager::History()?.RemoveGroupedTagWithId(&tag, &group, ID.get().expect("start() runs first"))
 }
 
 fn schedule(notifier: &ToastNotifier, reminder: &Reminder) -> Result<()> {
@@ -201,6 +218,9 @@ mod tests {
         };
         let all: Vec<_> = [1, 40, 200, 390].map(ahead).into();
         assert_eq!(set(&all), Ok(()));
+        // Without a setting for the app, Windows would drop them when they come due.
+        assert!(notifier().and_then(|n| n.Setting()).is_ok());
+        assert_eq!(delivered(), Ok(vec![]));
         // Setting them again leaves no doubles, and an empty list leaves nothing.
         assert_eq!(set(&all[..2]), Ok(()));
         assert_eq!(waiting().map(|w| w.len()), Ok(2));

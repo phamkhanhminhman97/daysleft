@@ -36,6 +36,8 @@ pub struct Panel {
     hidden: Mutex<Option<Instant>>,
     /// The event to open on, for the page to collect.
     pub event: Mutex<Option<String>>,
+    /// Events opened by a click on their notification, which need no reminder again.
+    pub clicked: Mutex<Vec<String>>,
 }
 
 /// One sheet of glass, measured from the top left of the page.
@@ -65,6 +67,7 @@ pub fn open(app: &AppHandle, event: Option<String>) {
     let panel = &app.state::<App>().panel;
     panel.turn.fetch_add(1, Relaxed);
     panel.wanted.store(true, Relaxed);
+    panel.clicked.lock().unwrap().extend(event.clone());
     *panel.event.lock().unwrap() = event;
     let app = app.clone();
     // Never on the main thread: on Windows it would wait there for a web view that needs that same
@@ -85,7 +88,7 @@ pub fn open(app: &AppHandle, event: Option<String>) {
 }
 
 fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("DaysLeft")
         .inner_size(WIDTH, 560.0)
         .decorations(false)
@@ -97,10 +100,14 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         // On a Mac the glass brings its own shadow, and the window would add a square one to it.
         .shadow(cfg!(windows))
         .visible(false)
-        .theme(theme())
-        .build()?;
+        .theme(theme());
+    // Tauri clears the white a new window starts with only for windows from its configuration file.
+    // Left alone, it lies between the page and the Acrylic behind it.
     #[cfg(windows)]
-    quiet_window(&window);
+    let builder = builder.background_color(tauri::window::Color(0, 0, 0, 0));
+    let window = builder.build()?;
+    #[cfg(windows)]
+    dress(&window);
     Ok(window)
 }
 
@@ -204,19 +211,23 @@ fn glass(window: &WebviewWindow, _height: f64, _panes: Vec<Pane>, solid: bool) -
     window.set_effects(effects)
 }
 
-/// Windows fades new windows in, and a see-through web view flashes white while it does.
+/// Rounds the corners the way Windows 11 does for its own flyouts, and turns off the fade of new
+/// windows, during which a see-through web view flashes white.
 #[cfg(windows)]
-fn quiet_window(window: &WebviewWindow) {
+fn dress(window: &WebviewWindow) {
     use windows::Win32::{
         Foundation::HWND,
-        Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute},
+        Graphics::Dwm::{
+            DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+        },
     };
     let Ok(hwnd) = window.hwnd() else { return };
-    let on = 1i32;
-    // SAFETY: the attribute takes a BOOL, and the pointer and size describe one.
-    let _ = unsafe {
-        DwmSetWindowAttribute(HWND(hwnd.0), DWMWA_TRANSITIONS_FORCEDISABLED, (&raw const on).cast(), size_of::<i32>() as u32)
-    };
+    for (attribute, value) in [(DWMWA_TRANSITIONS_FORCEDISABLED, 1), (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.0)] {
+        // SAFETY: both attributes take four bytes, and the pointer and size describe an i32.
+        let _ = unsafe {
+            DwmSetWindowAttribute(HWND(hwnd.0), attribute, (&raw const value).cast(), size_of::<i32>() as u32)
+        };
+    }
 }
 
 #[cfg(target_os = "macos")]

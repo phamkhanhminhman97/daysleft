@@ -7,7 +7,7 @@ use days_core::Reminder;
 use jiff::{Span, ZonedDateTime, civil::DateTime};
 use tauri::{AppHandle, Manager};
 
-use crate::{App, log::note, notify, panel, refresh, today};
+use crate::{App, event_in, log::note, notify, panel, refresh, today};
 
 /// macOS tells the app about a new day and about waking up. On Windows a short look at the clock
 /// each minute stands in for that.
@@ -66,7 +66,8 @@ fn until_next(now: &ZonedDateTime) -> Duration {
     left.min(TICK)
 }
 
-/// The app has no window and no icon in the Dock, so the first start shows where it lives.
+/// The app has no window and no icon in the Dock, so the first start shows where it lives. On
+/// Windows, so does a start that comes from a click on a notification.
 fn first_run(app: &AppHandle) {
     let first = {
         let state = app.state::<App>();
@@ -76,10 +77,11 @@ fn first_run(app: &AppHandle) {
         store.save_state();
         first
     };
-    if first {
+    let clicked = event_in(&std::env::args().collect::<Vec<_>>());
+    if first || clicked.is_some() {
         // The menu bar needs a moment to give the icon its place.
         thread::sleep(Duration::from_millis(600));
-        panel::open(app, None);
+        panel::open(app, clicked);
     }
     let app = app.clone();
     // Asked at every start: macOS puts the question to the user once and answers by itself after
@@ -108,7 +110,9 @@ fn make_up(app: &AppHandle, since: DateTime) {
         note(format!("shown reminders: {e}"));
         Vec::new()
     });
-    let missed: Vec<Reminder> = missed.into_iter().filter(|r| !notify::was_shown(&shown, &r.id)).collect();
+    let clicked = state.panel.clicked.lock().unwrap().clone();
+    let missed: Vec<Reminder> =
+        missed.into_iter().filter(|r| !notify::was_shown(&shown, &r.id) && !clicked.contains(&r.event)).collect();
     let Some((id, title, body, event)) = summary(&missed, app) else { return };
     if let Err(e) = notify::show(&id, &title, &body, &event) {
         note(format!("missed reminders: {e}"));
