@@ -28,7 +28,7 @@ Cập nhật 28/12/2026, bản 0.1.0.
 7. **Bảng âm lịch thay cho công thức.** Công thức của Hồ Ngọc Đức lệch 2 tháng trong 1.645 tháng so với ephem (12/2072 và 11/2077), vì trăng mới rơi sát nửa đêm.
 8. **Cửa sổ luôn tạo từ luồng riêng.** Tài liệu của Tauri cảnh báo tạo cửa sổ trong lúc xử lý sự kiện thì treo trên Windows. Bản đầu tạo trên luồng chính.
 9. **Lời nhắc đặt trước, khay cập nhật sau.** Lệnh đổi khay chờ luồng chính, nên lời nhắc chạy ở luồng riêng để không phụ thuộc vào nó.
-10. **Trên Windows, app hiện một thông báo ẩn rồi gỡ ngay trước khi đặt lời nhắc đầu tiên.** Windows nhận lời nhắc của app chưa từng hiện thông báo nào, nhưng tới giờ thì bỏ đi mà không báo lỗi. Đã thử 16 cách đăng ký trên Windows Server 2025 ngày 28/12/2026. Lối tắt trong Start, biểu tượng và mã kích hoạt đều không thay được bước này.
+10. **Trên Windows, app hiện một thông báo ẩn rồi gỡ ngay trước khi đặt lời nhắc đầu tiên.** Windows nhận lời nhắc của app chưa từng hiện thông báo nào, nhưng tới giờ thì bỏ đi mà không báo lỗi. Đã thử 19 ca trên Windows Server 2025 ngày 28/12/2026: 8 ca chưa từng hiện gì đều mất lời nhắc, 11 ca có hiện một thông báo trước giờ nhắc đều giữ được. Lối tắt trong Start, biểu tượng và mã kích hoạt không thay được bước này.
 11. **Nền cửa sổ Windows đặt trong suốt lúc tạo.** Nếu không, một lớp trắng đục nằm giữa trang và Acrylic. Tauri chỉ tự bỏ lớp đó cho cửa sổ khai báo trong file cấu hình.
 12. **Bấm vào thông báo thì sự kiện đó không được nhắc bù nữa**, vì hệ điều hành đã gỡ thông báo khỏi danh sách và app sẽ tưởng là bị lỡ.
 
