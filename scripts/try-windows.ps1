@@ -54,6 +54,25 @@ function Test-That($what, $true_or_false) {
     if ($true_or_false) { "ok      $what" } else { "PROBLEM $what"; $problems.Add($what) }
 }
 
+# Without a graphics card Windows paints glass as one flat grey. This makes it draw the real thing.
+function Start-Glass {
+    New-ItemProperty -Force "HKLM:\SOFTWARE\Microsoft\Windows\Dwm" -Name ForceEffectMode -PropertyType DWord -Value 2 | Out-Null
+    Stop-Process -Name dwm -Force
+    Start-Sleep 6
+}
+
+# A banner takes up the corner by the tray. Windows hides it from programs that look for windows, so
+# this compares pictures of that corner.
+function Test-Changed($before, $now) {
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $changed = 0
+    foreach ($i in 0..99) {
+        $x, $y = ($area.Right - 340 + 32 * ($i % 10)), ($area.Bottom - 100 + 8 * [math]::Floor($i / 10))
+        if ($before.GetPixel($x, $y) -ne $now.GetPixel($x, $y)) { $changed++ }
+    }
+    $changed -gt 80
+}
+
 # The app has no console of its own, so its answer goes through files.
 function Read-Check {
     $file = Join-Path $env:TEMP "daysleft-check.txt"
@@ -72,6 +91,7 @@ $webview = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE
 "WebView2: $((Get-ItemProperty $webview -ErrorAction SilentlyContinue).pv)"
 $colours = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 "see-through windows: $((Get-ItemProperty $colours -ErrorAction SilentlyContinue).EnableTransparency)"
+Start-Glass
 Stop-Quiet
 
 $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
@@ -162,16 +182,13 @@ $check = Read-Check
 $check
 Test-That "the reminder is waiting" ([bool]($check -match "waiting reminders: 1"))
 "due at $due, now $(Get-Date)"
-Start-Sleep ([math]::Max(0, ($due - (Get-Date)).TotalSeconds))
-$banner = Wait-For 30 { Find-Element $desktop $scope::Children NameProperty "New notification" }
-if ($banner) {
-    # A pointer resting on the banner keeps it on screen.
-    $box = $banner.Current.BoundingRectangle
-    "banner at $(Get-Date): $box"
-    $x, $y = [int]($box.Left + $box.Width / 2), [int]($box.Top + $box.Height / 2)
-    [Try.Mouse]::SetCursorPos($x, $y) | Out-Null
-    Start-Sleep 1
-}
+Start-Sleep ([math]::Max(0, ($due - (Get-Date)).TotalSeconds - 3))
+$before = Save-Screen "5-reminder"
+$banner = Wait-For 30 { Test-Changed $before (Save-Screen "5-reminder") }
+"banner: $banner, now $(Get-Date)"
+# A pointer resting on the banner keeps it on screen.
+[Try.Mouse]::SetCursorPos($area.Right - 200, $area.Bottom - 60) | Out-Null
+Start-Sleep 1
 Save-Screen "5-reminder" | Out-Null
 Test-That "the reminder came up as a banner" ([bool]$banner)
 $check = Read-Check

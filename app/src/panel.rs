@@ -198,7 +198,9 @@ fn place(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
     let scale = monitor.scale_factor();
     let area = monitor.work_area();
     let margin = 12.0 * scale;
-    let x = area.position.x as f64 + area.size.width as f64 - WIDTH * scale - margin;
+    // The window reaches a little past what is drawn of it, by an edge that nobody sees.
+    let edge = (window.inner_position()?.x - window.outer_position()?.x) as f64;
+    let x = area.position.x as f64 + area.size.width as f64 - WIDTH * scale - margin - edge;
     let y = area.position.y as f64 + area.size.height as f64 - height * scale - margin;
     window.set_position(PhysicalPosition::new(x, y.max(area.position.y as f64)))
 }
