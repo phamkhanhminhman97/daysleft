@@ -118,7 +118,7 @@ fn reminders_are_set_ahead_of_time() {
             ("2027-02-06T08:00:00".into(), "Hôm nay là Tết"),
         ]
     );
-    assert_eq!(list[0].body, "Thứ Bảy 6/2/2027, Mùng 1 tháng Giêng âm lịch");
+    assert_eq!(list[0].body, "Thứ Bảy 6/2/2027, mùng 1 tháng Giêng âm lịch");
     // Off from the evening of the 4th to the morning of the 6th: two were missed.
     let missed = between(&[tet], time(8, 0, 0, 0), date(2027, 2, 4).at(22, 0, 0, 0), date(2027, 2, 6).at(9, 0, 0, 0));
     assert_eq!(missed.len(), 2);

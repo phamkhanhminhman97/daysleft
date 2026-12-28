@@ -28,6 +28,9 @@ Cập nhật 28/12/2026, bản 0.1.0.
 7. **Bảng âm lịch thay cho công thức.** Công thức của Hồ Ngọc Đức lệch 2 tháng trong 1.645 tháng so với ephem (12/2072 và 11/2077), vì trăng mới rơi sát nửa đêm.
 8. **Cửa sổ luôn tạo từ luồng riêng.** Tài liệu của Tauri cảnh báo tạo cửa sổ trong lúc xử lý sự kiện thì treo trên Windows. Bản đầu tạo trên luồng chính.
 9. **Lời nhắc đặt trước, khay cập nhật sau.** Lệnh đổi khay chờ luồng chính, nên lời nhắc chạy ở luồng riêng để không phụ thuộc vào nó.
+10. **Trên Windows, app hiện một thông báo ẩn rồi gỡ ngay trước khi đặt lời nhắc đầu tiên.** Windows nhận lời nhắc của app chưa từng hiện thông báo nào, nhưng tới giờ thì bỏ đi mà không báo lỗi. Đã thử 16 cách đăng ký trên Windows Server 2025 ngày 28/12/2026. Lối tắt trong Start, biểu tượng và mã kích hoạt đều không thay được bước này.
+11. **Nền cửa sổ Windows đặt trong suốt lúc tạo.** Nếu không, một lớp trắng đục nằm giữa trang và Acrylic. Tauri chỉ tự bỏ lớp đó cho cửa sổ khai báo trong file cấu hình.
+12. **Bấm vào thông báo thì sự kiện đó không được nhắc bù nữa**, vì hệ điều hành đã gỡ thông báo khỏi danh sách và app sẽ tưởng là bị lỡ.
 
 ## Số đo
 
@@ -51,15 +54,19 @@ MacBook Pro M1 Pro, macOS 27.3, 28/12/2026, một lượt đo bằng `scripts/we
 - Gõ Simple Telex của macOS, và chữ gửi theo kiểu OpenKey, EVKey.
 - Kính ở nền sáng và nền tối trên hình nhiều màu.
 - Mã Windows qua kiểm kiểu và clippy trên Mac.
+- Trên Windows Server 2025, cùng nhân với Windows 11 24H2, bằng [lượt GitHub Actions 52222982627](https://github.com/phamkhanhminhman97/daysleft/actions/runs/52222982627) và ảnh chụp của nó: bộ cài, cửa sổ hiện ở lần mở đầu và nằm đúng góc, Acrylic xuyên nền ở chế độ sáng và tối, gõ một câu tiếng Việt, 18 lời nhắc được giữ, banner hiện khi app đã tắt, bấm vào banner thì mở đúng sự kiện. Máy đó không có card đồ hoạ nên bài thử phải bật `ForceEffectMode` để Windows vẽ kính.
 
 ## Chưa kiểm
 
-- Trên Windows. Lượt GitHub Actions đầu tiên (28/12/2026, Windows Server 2025) dựng được bộ cài, cài được, app chạy, nhưng cửa sổ không hiện và Windows không giữ lời nhắc nào. Đã sửa theo quyết định 8 và 9, chưa có lượt chạy xác nhận. Nguyên nhân là suy luận từ hai triệu chứng và tài liệu Tauri, chưa đo trực tiếp.
-- Nền Acrylic, vị trí panel và gõ tiếng Việt bằng UniKey trên Windows.
-- Bấm vào thông báo để mở đúng sự kiện, trên cả hai hệ.
+- Trên máy Windows của người dùng thật: UniKey, Windows 10, màn hình phóng to 125% hoặc 150%, máy ngủ qua giờ nhắc.
+- Bấm vào thông báo để mở đúng sự kiện trên macOS.
 - Nút Xoá, Hoàn tác và trang Cài đặt trên app thật. Phần lưu trữ của xoá và hoàn tác có test, giao diện mới thử ở bản vẽ.
 - Nhiều màn hình, thanh menu tự ẩn, macOS cũ hơn 26.
 - Mở cùng máy tính.
+
+## Giới hạn đã biết
+
+- App đang tắt, lời nhắc hiện ra và người dùng gạt đi. Nếu sau đó mới mở app thì lời nhắc ấy có thể được nhắc bù thêm một lần, vì hệ điều hành không cho biết nó đã hiện. Suy ra từ mã, chưa gặp khi chạy.
 
 ## Học từ các repo khác
 

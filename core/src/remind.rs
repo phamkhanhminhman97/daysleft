@@ -52,6 +52,7 @@ fn reminder(event: &Event, day: Date, ahead: u16, on: Date, at: DateTime) -> Rem
         1 => format!("Ngày mai là {}", event.name),
         _ => format!("{} còn {}", event.name, say(on, day)),
     };
-    let body = [date_text(day), lunar_text(day)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
+    let lunar = lunar_text(day).replacen("Mùng", "mùng", 1).replacen("Ngày", "ngày", 1);
+    let body = [date_text(day), lunar].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
     Reminder { id: format!("{}@{day}-{ahead}", event.id), event: event.id.clone(), at, title, body }
 }
