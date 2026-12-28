@@ -11,6 +11,7 @@ Add-Type -Namespace Try -Name Win -MemberDefinition @"
 [StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string kind, string title);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfoW(uint action, uint number, string text, uint flags);
@@ -52,6 +53,21 @@ function Send-Mouse($x, $y, $flags) {
     foreach ($flag in $flags) { [Try.Win]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
 }
 function Send-Click($x, $y) { Send-Mouse $x $y @(2, 4); Start-Sleep 2 }
+
+# Windows+D, which shows the desktop and then brings the windows back.
+function Switch-Desktop {
+    foreach ($press in @(0x5B, 0), @(0x44, 0), @(0x44, 2), @(0x5B, 2)) { [Try.Win]::keybd_event($press[0], 0, $press[1], [UIntPtr]::Zero) }
+    Start-Sleep 3
+}
+
+# An ordinary window of another program, red and as large as it gets.
+function Start-Red {
+    $file = Join-Path $env:TEMP "red.ps1"
+    'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::Run((New-Object System.Windows.Forms.Form -Property @{ WindowState = "Maximized"; BackColor = "Red"; Text = "red" }))' | Set-Content $file
+    Start-Process pwsh -ArgumentList "-NoProfile", "-File", $file -NoNewWindow -PassThru
+    Start-Sleep 5
+}
+function Test-Red($image) { $c = $image.GetPixel(300, 600); $c.R -gt 240 -and $c.G -lt 15 }
 
 # The average colour of the widget as it is on screen.
 function Get-Colour($image, $box) {
@@ -158,26 +174,23 @@ $light = Get-Colour (Save-Screen "3-light-wallpaper") $widget
 Test-That "the glass follows the wallpaper" (($light[1] - $dark[1]) -gt 60)
 
 "--- another window over it, and the desktop shown again"
-$red = New-Object System.Windows.Forms.Form -Property @{ FormBorderStyle = "None"; StartPosition = "Manual"; Bounds = $area; BackColor = "Red"; Text = "red" }
-$red.Show(); $red.Activate()
-[System.Windows.Forms.Application]::DoEvents()
-Start-Sleep 2
-$over = Get-Colour (Save-Screen "4-covered") $widget
-Test-That "other windows cover the widget" ($over[0] -gt 240 -and $over[1] -lt 15)
-$shell.ToggleDesktop()
-Start-Sleep 2
-[System.Windows.Forms.Application]::DoEvents()
-$bare = Get-Colour (Save-Screen "5-show-desktop") $widget
+$red = Start-Red
+$image = Save-Screen "4-covered"
+$over = Get-Colour $image $widget
+Test-That "the other window is there" (Test-Red $image)
+Test-That "other windows cover the widget" ($over[0] -gt 235 -and $over[1] -lt 25)
+Switch-Desktop
+$image = Save-Screen "5-show-desktop"
+$bare = Get-Colour $image $widget
 "colour there: $over covered, $bare with the desktop shown"
-Test-That "showing the desktop shows the widget" ($bare[1] -gt 60)
-$shell.ToggleDesktop()
-Start-Sleep 2
-[System.Windows.Forms.Application]::DoEvents()
+Test-That "Windows+D clears the other window away" (-not (Test-Red $image))
+Test-That "Windows+D shows the widget" ($bare[1] -gt 60)
+Switch-Desktop
+Test-That "Windows+D brings the other window back" (Test-Red (Save-Screen "5-back"))
 
 "--- started again while running, which opens it above the other window"
 Start-Process $exe
 Start-Sleep 5
-[System.Windows.Forms.Application]::DoEvents()
 $open = Get-Widget
 $seen = Get-Colour (Save-Screen "6-open") $open
 "open: $open, colour $seen"
@@ -188,13 +201,17 @@ Start-Sleep 2
 [System.Windows.Forms.SendKeys]::SendWait("Giỗ bà nội 12/3 âm")
 Start-Sleep 2
 Save-Screen "7-typing" | Out-Null
+$form = Get-Widget
+"form: $form"
+Test-That "the form stays clear of the taskbar" ($form.Open -and $form.Bottom -le $area.Bottom)
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
 Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
 Start-Sleep 2
 Test-That "Escape makes it small again" (-not (Get-Widget).Open)
-$red.Close()
-[System.Windows.Forms.Application]::DoEvents()
+$over = Get-Colour (Save-Screen "7-small-again") $widget
+Test-That "and puts it back under the other window" ($over[0] -gt 235 -and $over[1] -lt 25)
+$red | Stop-Process
 Start-Sleep 1
 
 "--- opened with the mouse, left again, and carried away"
@@ -231,18 +248,15 @@ $state = Join-Path $env:DAYSLEFT_DIR "state.json"
 $saved = Get-Content $state -Raw | ConvertFrom-Json
 $saved.float = $true
 $saved | ConvertTo-Json | Set-Content $state -Encoding utf8NoBOM
-$red = New-Object System.Windows.Forms.Form -Property @{ FormBorderStyle = "None"; StartPosition = "Manual"; Bounds = $area; BackColor = "Red"; Text = "red" }
-$red.Show(); $red.Activate()
-[System.Windows.Forms.Application]::DoEvents()
+$red = Start-Red
 Start-Process $exe
 Start-Sleep 7
-[System.Windows.Forms.Application]::DoEvents()
 $again = Get-Widget
 $seen = Get-Colour (Save-Screen "10-floating") $again
 "at $again, colour $seen"
 Test-That "it comes back where it was" ($again.Left -eq $moved.Left -and $again.Top -eq $moved.Top)
 Test-That "it floats above the other window" ($seen[1] -gt 60)
-$red.Close()
+$red | Stop-Process
 Read-Log "10-floating"
 Stop-Process -Name days-left
 Start-Sleep 2

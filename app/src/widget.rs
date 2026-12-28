@@ -29,8 +29,9 @@ use windows::{
                 SHQueryUserNotificationState, SetWindowSubclass,
             },
             WindowsAndMessaging::{
-                FindWindowW, GWL_EXSTYLE, GetWindowLongW, GetWindowRect, STYLESTRUCT, SetWindowLongW, WM_DISPLAYCHANGE,
-                WM_EXITSIZEMOVE, WM_SETTINGCHANGE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+                FindWindowW, GWL_EXSTYLE, GetWindowLongW, GetWindowRect, HWND_BOTTOM, STYLESTRUCT, SWP_NOACTIVATE,
+                SWP_NOMOVE, SWP_NOSIZE, SetWindowLongW, SetWindowPos, WM_DISPLAYCHANGE, WM_EXITSIZEMOVE,
+                WM_SETTINGCHANGE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
             },
         },
     },
@@ -178,6 +179,8 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
         unsafe {
             let _ = SetWindowSubclass(hwnd, Some(listen), 1, 0);
             SetWindowLongW(hwnd, GWL_EXSTYLE, GetWindowLongW(hwnd, GWL_EXSTYLE));
+            // Tauri keeps a window at the bottom once it is there, but creates it above the others.
+            let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     })
 }

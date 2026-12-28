@@ -2,11 +2,11 @@
 
 <h1 align="center">DaysLeft</h1>
 
-DaysLeft đếm ngược tới những ngày quan trọng và nhắc bạn trước. App nằm trên thanh menu của macOS và khay hệ thống của Windows, ví dụ "Tết 1 tháng 9 ngày". App tính được cả âm lịch Việt Nam, nên dùng được cho ngày giỗ, rằm và mùng 1.
+DaysLeft đếm ngược tới những ngày quan trọng và nhắc bạn trước, ví dụ "Tết 1 tháng 9 ngày". Trên macOS app nằm ở thanh menu. Trên Windows app là một widget luôn có trên màn hình nền. App tính được cả âm lịch Việt Nam, nên dùng được cho ngày giỗ, rằm và mùng 1.
 
 ## Cài đặt
 
-**Windows 10 và 11.** Chạy file `DaysLeft_…_x64-setup.exe`. App chưa có chữ ký số, nên Windows có thể hiện "Windows protected your PC". Khi đó bấm **More info**, rồi **Run anyway**. Lần đầu mở, hãy kéo biểu tượng số ngày từ nút mũi tên ở khay hệ thống ra ngoài để luôn nhìn thấy nó.
+**Windows 10 và 11.** Chạy file `DaysLeft_…_x64-setup.exe`. App chưa có chữ ký số, nên Windows có thể hiện "Windows protected your PC". Khi đó bấm **More info**, rồi **Run anyway**. Widget hiện ở góc trên bên phải màn hình nền và tự mở cùng máy. Tắt việc này trong trang cài đặt.
 
 **macOS 13 trở lên.** Cần Rust và Node (`brew install rust node`). Chạy lệnh sau trong thư mục này.
 
@@ -20,12 +20,15 @@ Khi macOS hỏi quyền thông báo, chọn **Allow**. Kính Liquid Glass cần 
 
 | Việc | Cách làm |
 |---|---|
-| Mở, đóng | Bấm vào chữ trên thanh menu hoặc số ở khay hệ thống. Bấm ra ngoài hoặc nhấn Esc để đóng |
+| Mở, đóng trên macOS | Bấm vào chữ trên thanh menu. Bấm ra ngoài hoặc nhấn Esc để đóng |
+| Mở rộng, thu nhỏ widget trên Windows | Bấm vào widget để xem đủ danh sách. Bấm ra ngoài hoặc nhấn Esc để thu nhỏ |
+| Dời widget | Giữ chuột vào widget rồi kéo. App nhớ chỗ mới |
+| Thấy widget khi đang mở nhiều cửa sổ | Nhấn Windows+D, hoặc bật **Luôn nổi trên cửa sổ khác** trong trang cài đặt |
 | Thêm nhanh | Bấm dấu cộng rồi gõ một câu, ví dụ `Giỗ bà nội 12/3 âm`, `Cúng rằm hằng tháng`, `Họp lớp 20/2/2027`, `Tái khám sau 10 ngày` |
 | Xem còn bao lâu tới một ngày | Kéo thấu kính trên dải năm |
-| Đổi sự kiện hiện trên thanh menu | Chọn sự kiện rồi bấm **Ghim** |
+| Đổi sự kiện hiện trên thanh menu hoặc widget | Chọn sự kiện rồi bấm **Ghim** |
 | Đổi giờ nhắc, mở cùng máy, giảm trong suốt | Nút cài đặt cạnh dấu cộng |
-| Thoát | Bấm chuột phải vào biểu tượng, chọn **Thoát DaysLeft** |
+| Thoát | Bấm chuột phải vào biểu tượng ở thanh menu hoặc khay hệ thống, chọn **Thoát DaysLeft** |
 
 ## Cách app tính ngày
 

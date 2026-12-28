@@ -25,6 +25,7 @@ const dayOf = n => { const t = new Date((today0 + n) * 864e5); return { d: t.get
 const xOf = n => LW / 2 + n / range() * (strip.clientWidth - LW);
 
 function drawBase() {
+  arrange();
   if (ui.small) return;
   const W = strip.clientWidth, k = (W - LW) / range(), edge = Math.ceil(LW / 2 / k), long = range() > 800;
   let s = "";
@@ -160,9 +161,17 @@ function peek() {
     + (next.length ? '<ul class="rows">' + next.map(r => '<li><button class="row" data-row="' + esc(r.event.id) + '" data-at="' + r.offset + '"><span>' + esc(r.event.name) + "</span><span>" + esc(r.say) + "</span></button></li>").join("") + "</ul>" : "");
 }
 
-function draw() {
+/** Shows the panes that belong to what is open. A low screen has room for the form only by itself. */
+function arrange() {
+  const alone = D.os === "win" && ui.mode === "form" && screen.availHeight < 760;
   root.toggleAttribute("data-small", ui.small);
-  for (const p of $$(".pane")) p.hidden = p.classList.contains("peek") !== ui.small;
+  $(".peek").hidden = !ui.small;
+  $(".hero").hidden = ui.small || alone;
+  body.hidden = ui.small;
+}
+
+function draw() {
+  arrange();
   if (ui.small) { $(".peek").innerHTML = peek(); return report(); }
   body.innerHTML = ui.mode === "form" ? form() : ui.mode === "settings" ? settings() : list();
   const scroll = $(".scroll");
