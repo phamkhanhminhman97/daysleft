@@ -13,6 +13,7 @@ Cập nhật 28/12/2026, bản 0.1.0.
 | `app/src/clock.rs` | Qua ngày mới, máy thức dậy, đổi giờ, nhắc bù |
 | `app/src/panel.rs` | Cửa sổ và kính |
 | `app/src/tray.rs` | Chữ trên thanh menu, ô số cho khay Windows |
+| `app/src/log.rs` | Nhật ký `log.txt` cạnh `events.json`, chỉ ghi mã sự kiện, không ghi tên |
 | `app/src/view.rs` | Dữ liệu và chữ cho giao diện |
 | `app/ui/` | Giao diện, HTML và JavaScript thường, không có bước build |
 
@@ -25,6 +26,8 @@ Cập nhật 28/12/2026, bản 0.1.0.
 5. **Nhắc bù** so lần cuối app còn chạy (`last_alive`, ghi mỗi 30 phút và khi thoát) với lúc mở lại, bỏ những lời nhắc hệ điều hành còn đang hiện.
 6. **Web view chỉ sống khi cần.** Panel đóng 20 giây thì cửa sổ bị huỷ, trừ khi đang gõ dở trong form.
 7. **Bảng âm lịch thay cho công thức.** Công thức của Hồ Ngọc Đức lệch 2 tháng trong 1.645 tháng so với ephem (12/2072 và 11/2077), vì trăng mới rơi sát nửa đêm.
+8. **Cửa sổ luôn tạo từ luồng riêng.** Tài liệu của Tauri cảnh báo tạo cửa sổ trong lúc xử lý sự kiện thì treo trên Windows. Bản đầu tạo trên luồng chính.
+9. **Lời nhắc đặt trước, khay cập nhật sau.** Lệnh đổi khay chờ luồng chính, nên lời nhắc chạy ở luồng riêng để không phụ thuộc vào nó.
 
 ## Số đo
 
@@ -51,7 +54,7 @@ MacBook Pro M1 Pro, macOS 27.3, 28/12/2026, một lượt đo bằng `scripts/we
 
 ## Chưa kiểm
 
-- Toàn bộ phần chạy trên Windows. Quy trình GitHub Actions đã viết nhưng chưa chạy lần nào.
+- Trên Windows. Lượt GitHub Actions đầu tiên (28/12/2026, Windows Server 2025) dựng được bộ cài, cài được, app chạy, nhưng cửa sổ không hiện và Windows không giữ lời nhắc nào. Đã sửa theo quyết định 8 và 9, chưa có lượt chạy xác nhận. Nguyên nhân là suy luận từ hai triệu chứng và tài liệu Tauri, chưa đo trực tiếp.
 - Nền Acrylic, vị trí panel và gõ tiếng Việt bằng UniKey trên Windows.
 - Bấm vào thông báo để mở đúng sự kiện, trên cả hai hệ.
 - Nút Xoá, Hoàn tác và trang Cài đặt trên app thật. Phần lưu trữ của xoá và hoàn tác có test, giao diện mới thử ở bản vẽ.

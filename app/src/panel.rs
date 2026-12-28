@@ -15,7 +15,7 @@ use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
-use crate::{App, tray};
+use crate::{App, log::note, tray};
 
 pub const LABEL: &str = "panel";
 /// Clear space around the glass on a Mac, where its shadow falls. style.css has the same numbers.
@@ -27,6 +27,8 @@ const KEEP: Duration = Duration::from_secs(20);
 pub struct Panel {
     /// The panel should be on screen as soon as the page has drawn itself.
     wanted: AtomicBool,
+    /// Held while the window is being created, so that there is never a second one.
+    building: Mutex<()>,
     /// Goes up each time the panel opens or closes, so that a late clean-up knows it is late.
     turn: AtomicU64,
     /// Typing in the form that would be lost with the window.
@@ -60,17 +62,24 @@ pub fn toggle(app: &AppHandle) {
 }
 
 pub fn open(app: &AppHandle, event: Option<String>) {
+    let panel = &app.state::<App>().panel;
+    panel.turn.fetch_add(1, Relaxed);
+    panel.wanted.store(true, Relaxed);
+    *panel.event.lock().unwrap() = event;
     let app = app.clone();
-    let _ = app.clone().run_on_main_thread(move || {
-        let panel = &app.state::<App>().panel;
-        panel.turn.fetch_add(1, Relaxed);
-        panel.wanted.store(true, Relaxed);
-        *panel.event.lock().unwrap() = event;
+    // Never on the main thread: on Windows it would wait there for a web view that needs that same
+    // thread to come into being. Tauri says so in its documentation of WebviewWindowBuilder.
+    thread::spawn(move || {
+        let state = app.state::<App>();
+        let _one = state.panel.building.lock().unwrap();
         if app.get_webview_window(LABEL).is_some() {
             // The page draws the current day again and answers with its layout, which shows it.
             let _ = app.emit("open", ());
-        } else if let Err(e) = build(&app) {
-            eprintln!("panel: {e}");
+            return;
+        }
+        match build(&app) {
+            Ok(_) => note("panel: window created"),
+            Err(e) => note(format!("panel: {e}")),
         }
     });
 }
@@ -109,6 +118,7 @@ pub fn hide(app: &AppHandle) {
     if !panel.wanted.swap(false, Relaxed) {
         return;
     }
+    note("panel: hidden");
     let turn = panel.turn.fetch_add(1, Relaxed) + 1;
     *panel.hidden.lock().unwrap() = Some(Instant::now());
     if let Some(window) = app.get_webview_window(LABEL) {
@@ -151,6 +161,7 @@ pub fn layout(window: &WebviewWindow, height: f64, panes: Vec<Pane>, busy: bool,
     glass(window, height, panes, solid)?;
     if panel.wanted.load(Relaxed) && !window.is_visible()? {
         window.show()?;
+        note("panel: shown");
         window.set_focus()?;
     }
     Ok(())

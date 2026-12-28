@@ -7,6 +7,8 @@ use days_core::{Cal, Event, Repeat};
 use jiff::civil::{DateTime, Time, time};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+use crate::log::note;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Bar {
@@ -48,7 +50,7 @@ struct Saved {
 }
 
 pub struct Store {
-    dir: PathBuf,
+    pub dir: PathBuf,
     pub events: Vec<Event>,
     pub state: State,
     /// The event deleted last, and whether it was pinned.
@@ -128,7 +130,7 @@ impl Store {
 
     pub fn save_state(&self) {
         if let Err(e) = self.write("state.json", &self.state) {
-            eprintln!("state.json: {e}");
+            note(format!("state.json: {e}"));
         }
     }
 }

@@ -7,7 +7,7 @@ use days_core::Reminder;
 use jiff::{Span, ZonedDateTime, civil::DateTime};
 use tauri::{AppHandle, Manager};
 
-use crate::{App, notify, panel, refresh, today};
+use crate::{App, log::note, notify, panel, refresh, today};
 
 /// macOS tells the app about a new day and about waking up. On Windows a short look at the clock
 /// each minute stands in for that.
@@ -87,7 +87,7 @@ fn first_run(app: &AppHandle) {
     // The question stays on screen until it is answered.
     thread::spawn(move || {
         let allowed = notify::ask();
-        eprintln!("notifications allowed: {allowed}");
+        note(format!("notifications allowed: {allowed}"));
         refresh(&app);
     });
 }
@@ -104,11 +104,14 @@ fn make_up(app: &AppHandle, since: DateTime) {
         let store = state.store.lock().unwrap();
         days_core::between(&store.events, store.state.time(), since, until)
     };
-    let shown = notify::delivered();
+    let shown = notify::delivered().unwrap_or_else(|e| {
+        note(format!("shown reminders: {e}"));
+        Vec::new()
+    });
     let missed: Vec<Reminder> = missed.into_iter().filter(|r| !notify::was_shown(&shown, &r.id)).collect();
     let Some((id, title, body, event)) = summary(&missed, app) else { return };
     if let Err(e) = notify::show(&id, &title, &body, &event) {
-        eprintln!("missed reminders: {e}");
+        note(format!("missed reminders: {e}"));
     }
 }
 

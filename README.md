@@ -45,4 +45,6 @@ Mọi thứ nằm trên máy và app không gọi mạng. Sự kiện ở `event
 - macOS dùng `~/Library/Application Support/io.github.phamkhanhminhman97.daysleft`
 - Windows dùng `%APPDATA%\io.github.phamkhanhminhman97.daysleft`
 
+App ghi một nhật ký ngắn `log.txt` cạnh file này để tìm lỗi. Nhật ký không chứa tên sự kiện. Khi app gặp trục trặc, hãy gửi file đó.
+
 Phần kỹ thuật nằm ở [docs/ky-thuat.md](docs/ky-thuat.md).

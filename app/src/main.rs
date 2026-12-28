@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod clock;
+mod log;
 mod notify;
 mod panel;
 mod store;
@@ -37,21 +38,25 @@ pub fn today() -> Date {
 
 /// Brings the menu bar, the waiting reminders and an open panel up to date.
 pub fn refresh(app: &AppHandle) {
-    tray::update(app, &app.state::<App>());
-    let app = app.clone();
+    let handle = app.clone();
+    // The reminders come first and on their own: changing the tray waits for the main thread, and
+    // they must not depend on how that is doing.
     std::thread::spawn(move || {
+        let app = handle;
         let state = app.state::<App>();
         let _one = state.reminders.lock().unwrap();
         let list = {
             let store = state.store.lock().unwrap();
             days_core::upcoming(&store.events, store.state.time(), ZonedDateTime::now().datetime())
         };
-        if let Err(e) = notify::set(&list) {
-            eprintln!("reminders: {e}");
+        match notify::set(&list) {
+            Ok(()) => log::note(format!("reminders: {} set", list.len())),
+            Err(e) => log::note(format!("reminders: {e}")),
         }
         state.denied.store(notify::access() == notify::Access::Denied, Relaxed);
         let _ = app.emit("changed", ());
     });
+    tray::update(app, &app.state::<App>());
 }
 
 fn current(app: &AppHandle) -> View {
@@ -158,7 +163,7 @@ fn set(app: AppHandle, bar: Bar, hour: String, solid: bool, autostart: bool) -> 
     if launch.is_enabled().unwrap_or(false) != autostart {
         let result = if autostart { launch.enable() } else { launch.disable() };
         if let Err(e) = result {
-            eprintln!("open at login: {e}");
+            log::note(format!("open at login: {e}"));
         }
     }
     change(&app, |store| {
@@ -171,7 +176,10 @@ fn set(app: AppHandle, bar: Bar, hour: String, solid: bool, autostart: bool) -> 
 
 #[tauri::command]
 fn layout(window: WebviewWindow, height: f64, panes: Vec<Pane>, busy: bool, solid: bool) -> Result<(), String> {
-    panel::layout(&window, height, panes, busy, solid).map_err(|e| e.to_string())
+    panel::layout(&window, height, panes, busy, solid).map_err(|e| {
+        log::note(format!("layout: {e}"));
+        e.to_string()
+    })
 }
 
 #[tauri::command]
@@ -199,10 +207,17 @@ fn check() {
     println!("DaysLeft {}", env!("CARGO_PKG_VERSION"));
     println!("today: {}", days_core::date_text(today()));
     println!("notifications: {:?}", notify::access());
-    let waiting = notify::waiting();
-    println!("waiting reminders: {}", waiting.len());
-    waiting.iter().for_each(|id| println!("  {id}"));
-    println!("shown reminders: {}", notify::delivered().len());
+    match notify::waiting() {
+        Ok(list) => {
+            println!("waiting reminders: {}", list.len());
+            list.iter().for_each(|id| println!("  {id}"));
+        }
+        Err(e) => println!("waiting reminders: error, {e}"),
+    }
+    match notify::delivered() {
+        Ok(list) => println!("shown reminders: {}", list.len()),
+        Err(e) => println!("shown reminders: error, {e}"),
+    }
 }
 
 fn main() {
@@ -221,6 +236,8 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let store = Store::open(app.path().app_data_dir()?)?;
+            log::start(&store.dir);
+            log::note(format!("DaysLeft {} started", env!("CARGO_PKG_VERSION")));
             app.manage(App {
                 store: Mutex::new(store),
                 panel: Panel::default(),

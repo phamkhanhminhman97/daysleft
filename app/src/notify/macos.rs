@@ -16,7 +16,7 @@ use objc2_user_notifications::*;
 use tauri::AppHandle;
 
 use super::Access;
-use crate::panel;
+use crate::{log::note, panel};
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 const PATIENCE: Duration = Duration::from_secs(3);
@@ -97,7 +97,7 @@ pub fn ask() -> bool {
         &RcBlock::new(move |granted: Bool, error: *mut NSError| {
             // SAFETY: null or a valid error for the length of the call.
             if let Some(error) = unsafe { error.as_ref() } {
-                eprintln!("notifications: {}", error.localizedDescription());
+                note(format!("notifications: {}", error.localizedDescription()));
             }
             let _ = tx.send(granted.as_bool());
         }),
@@ -106,8 +106,8 @@ pub fn ask() -> bool {
     rx.recv().unwrap_or(false)
 }
 
-pub fn waiting() -> Vec<String> {
-    let Some(center) = center() else { return Vec::new() };
+pub fn waiting() -> Result<Vec<String>, String> {
+    let Some(center) = center() else { return Ok(Vec::new()) };
     let (tx, rx) = mpsc::channel();
     center.getPendingNotificationRequestsWithCompletionHandler(&RcBlock::new(
         move |list: NonNull<NSArray<UNNotificationRequest>>| {
@@ -115,17 +115,17 @@ pub fn waiting() -> Vec<String> {
             let _ = tx.send(unsafe { list.as_ref() }.iter().map(|r| r.identifier().to_string()).collect());
         },
     ));
-    rx.recv_timeout(PATIENCE).unwrap_or_default()
+    rx.recv_timeout(PATIENCE).map_err(|_| "macOS did not answer".into())
 }
 
-pub fn delivered() -> Vec<String> {
-    let Some(center) = center() else { return Vec::new() };
+pub fn delivered() -> Result<Vec<String>, String> {
+    let Some(center) = center() else { return Ok(Vec::new()) };
     let (tx, rx) = mpsc::channel();
     center.getDeliveredNotificationsWithCompletionHandler(&RcBlock::new(move |list: NonNull<NSArray<UNNotification>>| {
         // SAFETY: as above.
         let _ = tx.send(unsafe { list.as_ref() }.iter().map(|n| n.request().identifier().to_string()).collect());
     }));
-    rx.recv_timeout(PATIENCE).unwrap_or_default()
+    rx.recv_timeout(PATIENCE).map_err(|_| "macOS did not answer".into())
 }
 
 pub fn was_shown(shown: &[String], id: &str) -> bool {
@@ -134,7 +134,7 @@ pub fn was_shown(shown: &[String], id: &str) -> bool {
 
 pub fn set(list: &[Reminder]) -> Result<(), String> {
     let Some(center) = center() else { return Ok(()) };
-    let stale: Vec<_> = waiting()
+    let stale: Vec<_> = waiting()?
         .into_iter()
         .filter(|id| !list.iter().any(|r| r.id == *id))
         .map(|id| NSString::from_str(&id))
@@ -153,7 +153,7 @@ pub fn set(list: &[Reminder]) -> Result<(), String> {
     }
     // Over its limit macOS drops requests and still reports success, so the list is read back.
     std::thread::sleep(Duration::from_millis(300));
-    let now = waiting();
+    let now = waiting()?;
     let lost: Vec<_> = list.iter().map(|r| r.id.as_str()).filter(|id| !now.iter().any(|n| n == id)).collect();
     if lost.is_empty() { Ok(()) } else { Err(format!("macOS did not keep {}", lost.join(", "))) }
 }

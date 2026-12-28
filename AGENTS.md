@@ -29,6 +29,7 @@ sh scripts/bundle.sh
 - Chạy bản thử với `DAYSLEFT_DIR=/tmp/<thư mục>` để không đụng sự kiện thật, mở bằng `open --env DAYSLEFT_DIR=… dist/DaysLeft.app`. Bản thử vẫn dùng chung danh sách lời nhắc của macOS với bản thật, nên thử xong phải mở lại bản thật để nó đặt lại lời nhắc.
 - `DAYSLEFT_THEME=dark` hoặc `light` và `DAYSLEFT_TODAY=2027-02-06` để xem chế độ và ngày khác.
 - `days-left --check` in quyền thông báo và các lời nhắc hệ điều hành đang giữ.
+- App trên Windows không có chỗ in lỗi. Đọc `log.txt` trong thư mục dữ liệu, hoặc mục **screenshots** của lượt GitHub Actions (có ảnh và nhật ký). Ghi thêm bằng `log::note`, không ghi tên sự kiện.
 - Không tắt app khi hộp hỏi quyền thông báo đang hiện. macOS ghi nhận là từ chối và không hỏi lại (đã xảy ra 28/12/2026).
 - Chỉ đóng gói bằng `scripts/bundle.sh`. Bản dựng thẳng từ `tauri build` thiếu định danh cố định, và lời nhắc nó đặt sẽ kẹt lại, chiếm chỗ của bản thật. Kiểm bằng `scripts/try-reminders.sh`. Nếu đã lỡ, `killall usernoted` dọn được.
 - macOS trả lời "Denied" cả khi chưa hỏi lần nào, nên đừng dựa vào trạng thái để quyết định có hỏi hay không.

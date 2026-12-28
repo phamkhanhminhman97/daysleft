@@ -4,6 +4,8 @@
 use days_core::Reminder;
 use tauri::AppHandle;
 
+use crate::log::note;
+
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
 mod system;
@@ -48,7 +50,7 @@ pub fn set(list: &[Reminder]) -> Result<(), String> {
 }
 
 /// The reminders the system has shown and still lists, to be asked about with was_shown.
-pub fn delivered() -> Vec<String> {
+pub fn delivered() -> Result<Vec<String>, String> {
     system::delivered()
 }
 
@@ -56,7 +58,7 @@ pub fn was_shown(shown: &[String], id: &str) -> bool {
     system::was_shown(shown, id)
 }
 
-pub fn waiting() -> Vec<String> {
+pub fn waiting() -> Result<Vec<String>, String> {
     system::waiting()
 }
 
@@ -72,6 +74,6 @@ pub fn open_settings() {
     };
     let opener = if cfg!(windows) { "explorer.exe" } else { "/usr/bin/open" };
     if let Err(e) = std::process::Command::new(opener).arg(page).spawn() {
-        eprintln!("{opener} {page}: {e}");
+        note(format!("{opener} {page}: {e}"));
     }
 }
