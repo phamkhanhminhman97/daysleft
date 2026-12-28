@@ -1,0 +1,13 @@
+[package]
+name = "days-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Dates, the Vietnamese lunar calendar, repeats and reminders. No clock, no files, no system calls."
+
+[dependencies]
+jiff = { version = "1.1", default-features = false, features = ["std", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-normalization = "0.1"

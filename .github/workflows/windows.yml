@@ -1,0 +1,44 @@
+# Tests the app on a real Windows machine and builds the installer to send out.
+name: Windows
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  # .cargo/config.toml points at a folder on the author's Mac.
+  CARGO_TARGET_DIR: target
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+      - run: rustup update stable --no-self-update
+      - run: cargo test --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build the installer
+        working-directory: app
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: npx --yes "@tauri-apps/cli@2.13.1" build --bundles nsis
+      - name: Install it and try it out
+        shell: pwsh
+        run: ./scripts/try-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DaysLeft-setup
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error

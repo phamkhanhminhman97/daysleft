@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>DaysLeft</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <section class="pane hero" aria-label="Đếm ngược">
+    <div aria-live="polite"><div class="hname"></div><div class="big"></div><div class="hdate"></div></div>
+    <div class="strip">
+      <svg class="base" aria-hidden="true"></svg>
+      <input type="range" min="0" max="365" step="1" aria-label="Kéo để xem còn bao lâu tới một ngày">
+      <div class="lens"><svg width="112" height="60" aria-hidden="true"></svg></div>
+    </div>
+    <div class="acts"></div>
+  </section>
+  <section class="pane events" aria-label="Sự kiện"></section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

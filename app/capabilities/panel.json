@@ -1,0 +1,6 @@
+{
+  "identifier": "panel",
+  "description": "The panel listens for events. Everything else goes through the commands in main.rs.",
+  "windows": ["panel"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}
