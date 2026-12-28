@@ -14,14 +14,14 @@ Add-Type -Namespace Try -Name Win -MemberDefinition @"
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string kind, string title);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
+[DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfoW(uint action, uint number, string text, uint flags);
 "@
 $desktop = [System.Windows.Automation.AutomationElement]::RootElement
 $scope = [System.Windows.Automation.TreeScope]
 $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 
-function Save-Screen($name) {
-    $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+function Save-Screen($name, $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds) {
     $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
     [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
     $image.Save((Join-Path $out "$name.png"))
@@ -307,6 +307,37 @@ if ($banner) {
 }
 $env:DAYSLEFT_DIR = $data
 Read-Log "12-notification"
+
+"--- a larger screen at 150 %, first with the widget already there, then from the start"
+# From here on this script counts in real pixels too.
+[Try.Win]::SetThreadDpiAwarenessContext([IntPtr]-4) | Out-Null
+$full = New-Object System.Drawing.Rectangle 0, 0, 1920, 1080
+Send-Click 300 500
+Set-DisplayResolution -Width 1920 -Height 1080 -Force
+Start-Sleep 3
+# Two steps up from 100 %. The setting has no name in the documentation of Windows.
+[Try.Win]::SystemParametersInfoW(0x9F, 2, $null, 1) | Out-Null
+Start-Sleep 8
+$widget = Get-Widget
+Save-Screen "13-larger-screen" $full | Out-Null
+"widget: $widget"
+Test-That "the widget grows with the scale of the screen" (($widget.Right - $widget.Left) -eq 462)
+Stop-Process -Name days-left
+Start-Sleep 2
+$env:DAYSLEFT_DIR = Join-Path $env:TEMP "daysleft-large"
+Start-Process $exe
+Start-Sleep 8
+$widget = Get-Widget
+Save-Screen "14-scaled" $full | Out-Null
+"widget: $widget"
+Test-That "it is in the corner of a scaled screen" (($widget.Right - $widget.Left) -eq 462 -and $widget.Right -le 1920 -and $widget.Right -ge 1900 -and $widget.Top -le 20)
+Start-Process $exe
+Start-Sleep 4
+$open = Get-Widget
+Save-Screen "15-scaled-open" $full | Out-Null
+"open: $open"
+Test-That "it opens up on a scaled screen" ($open.Open -and ($open.Right - $open.Left) -eq 606 -and $open.Right -eq $widget.Right)
+Read-Log "15-scaled-open"
 
 if ($problems.Count) { throw "$($problems.Count) problem(s): $($problems -join '; ')" }
 "Everything passed."
