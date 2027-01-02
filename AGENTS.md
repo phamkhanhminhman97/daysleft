@@ -6,7 +6,9 @@
 
 # DaysLeft, chỉ dẫn cho agent
 
-Đọc [`docs/ky-thuat.md`](docs/ky-thuat.md) trước. Nó có bản đồ mã, quyết định, số đo, phần đã kiểm và chưa kiểm. [`README.md`](README.md) dành cho người dùng nên giữ ngắn.
+App đếm ngược và nhắc ngày quan trọng, tính được âm lịch Việt Nam. Viết bằng Rust và Tauri 2, trên macOS nằm ở thanh menu, trên Windows là widget ở màn hình nền. Bản 0.2.0 cài ở `/Applications/DaysLeft.app` (28/12/2026). Repo công khai, tên `daysleft`.
+
+Đọc [`docs/ky-thuat.md`](docs/ky-thuat.md) trước. Nó có bản đồ mã, quyết định, số đo, phần đã kiểm. Việc còn mở là mục "Chưa kiểm" ở đó. [`README.md`](README.md) dành cho người dùng nên giữ ngắn.
 
 ## Điều cần giữ
 
@@ -23,6 +25,8 @@ cargo clippy --workspace --all-targets
 sh scripts/check-windows.sh
 sh scripts/bundle.sh
 ```
+
+`check-windows.sh` tải một bộ Rust riêng về `/tmp/winrust` ở lần đầu. Mỗi lần push, nhánh nào cũng vậy, GitHub Actions chạy test trên Windows và dựng bộ cài.
 
 ## Thử trên máy đang có người dùng
 
